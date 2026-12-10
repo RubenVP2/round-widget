@@ -16,7 +16,11 @@ int audio_get_level(void);
 // Spectrum, AUDIO_BANDS values 0..AUDIO_MAX.
 void audio_get_bands(uint16_t out[AUDIO_BANDS]);
 
-// Queue a tone. Non blocking; safe from any task.
+// Queue a tone whose pitch slides from freq_start to freq_end.
+// Non blocking; safe from any task.
+void audio_chirp(int freq_start_hz, int freq_end_hz, int duration_ms);
+
+// Queue a plain tone.
 void audio_beep(int freq_hz, int duration_ms);
 
 // Little rising chime, played at boot.

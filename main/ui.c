@@ -1,25 +1,31 @@
 // Faces of the round widget. Every face reacts to the room's sound:
-//   0. orbits   - three rings that spin faster and thicken with the volume
-//   1. spectrum - 48 radial bars, lows at the bottom, highs at the top
-//   2. orb      - a bubble that swells and shifts colour with the volume
+//   0. companion - a little creature with expressive eyes (home face)
+//   1. spectrum  - 48 radial bars, lows at the bottom, highs at the top
+//   2. orbits    - three rings that spin faster and thicken with the volume
+//   3. orb       - a bubble that swells and shifts colour with the volume
 #include "ui.h"
 
 #include <math.h>
 
 #include "audio.h"
+#include "display.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "lvgl.h"
+#include "pet_brain.h"
+#include "pet_face.h"
 
 #ifndef UI_STATS
 #define UI_STATS 0   // 1 = log frame rate and sound levels every 5 s
 #endif
 
-#define FACE_COUNT     3
-#define FRAME_MS       40      // 25 fps
-#define AUTO_ROTATE_MS 30000
-#define TOAST_MS       1200
-#define CENTER         120
+#define FACE_COUNT       4
+#define FRAME_MS         40      // 25 fps
+#define HOME_AFTER_MS    30000   // other faces go back to the companion after this
+#define BRIGHTNESS_AWAKE 80
+#define BRIGHTNESS_SLEEP 8
+#define CENTER           120
 
 typedef struct {
     lv_obj_t *screen;
@@ -28,8 +34,12 @@ typedef struct {
 
 static face_t s_faces[FACE_COUNT];
 static int s_current;
-static lv_timer_t *s_rotate_timer;
-static lv_obj_t *s_toast;
+static int64_t s_last_input_us;
+
+static uint32_t now_ms(void)
+{
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
 
 // ---------- helpers ----------
 
@@ -248,11 +258,51 @@ static lv_obj_t *face_orb(void)
     return scr;
 }
 
+// ---------- face 0: companion ----------
+
+static pet_brain_t s_pet;
+
+static void companion_update(void)
+{
+    const uint32_t now = now_ms();
+    static pet_mood_t last_mood = PET_IDLE;
+
+    pet_brain_step(&s_pet, now, audio_get_level());
+    pet_face_render(pet_brain_pose(&s_pet), now);
+
+    if (s_pet.mood != last_mood) {
+        ESP_LOGI("pet", "%s -> %s", pet_mood_name(last_mood), pet_mood_name(s_pet.mood));
+        last_mood = s_pet.mood;
+    }
+}
+
+// Dim the screen while the companion sleeps on screen.
+static void update_brightness(void)
+{
+    static int current = -1;
+    const int wanted = (s_current == 0 && s_pet.mood == PET_SLEEP) ? BRIGHTNESS_SLEEP : BRIGHTNESS_AWAKE;
+    if (wanted != current) {
+        display_set_brightness(wanted);
+        current = wanted;
+    }
+}
+
 // ---------- navigation ----------
+
+static void show_face(int index)
+{
+    s_current = index;
+    lv_screen_load_anim(s_faces[index].screen, LV_SCR_LOAD_ANIM_FADE_IN, 350, 0, false);
+}
 
 static void frame_timer_cb(lv_timer_t *t)
 {
     s_faces[s_current].update();
+    update_brightness();
+
+    if (s_current != 0 && esp_timer_get_time() - s_last_input_us > HOME_AFTER_MS * 1000LL) {
+        show_face(0);
+    }
 
 #if UI_STATS
     static int frames;
@@ -270,62 +320,41 @@ static void frame_timer_cb(lv_timer_t *t)
 #endif
 }
 
-static void show_toast(const char *text)
+void ui_click(void)
 {
-    lv_label_set_text(s_toast, text);
-    lv_obj_set_hidden(s_toast, false);
-    lv_obj_fade_in(s_toast, 150, 0);
-    lv_obj_fade_out(s_toast, 300, TOAST_MS);
-}
-
-static void show_face(int index)
-{
-    s_current = index;
-    lv_screen_load_anim(s_faces[index].screen, LV_SCR_LOAD_ANIM_FADE_IN, 350, 0, false);
-}
-
-static void rotate_timer_cb(lv_timer_t *t)
-{
-    show_face((s_current + 1) % FACE_COUNT);
-}
-
-void ui_next_face(void)
-{
-    show_face((s_current + 1) % FACE_COUNT);
-    if (s_rotate_timer) lv_timer_reset(s_rotate_timer);
-}
-
-bool ui_toggle_auto_rotate(void)
-{
-    if (s_rotate_timer) {
-        lv_timer_delete(s_rotate_timer);
-        s_rotate_timer = NULL;
-        show_toast("auto: off");
-        return false;
+    s_last_input_us = esp_timer_get_time();
+    if (s_current == 0) {
+        pet_brain_click(&s_pet);
+    } else {
+        show_face(0);
+        audio_beep(2200, 25);
     }
-    s_rotate_timer = lv_timer_create(rotate_timer_cb, AUTO_ROTATE_MS, NULL);
-    show_toast("auto: on");
-    return true;
+}
+
+void ui_double_click(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    show_face((s_current + 1) % FACE_COUNT);
+    audio_chirp(1800, 2400, 40);
+}
+
+void ui_long_press(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    if (s_current != 0) show_face(0);
+    pet_brain_toggle_sleep(&s_pet);
 }
 
 void ui_init(void)
 {
-    s_faces[0] = (face_t){face_orbits(), orbits_update};
+    pet_brain_init(&s_pet, esp_random(), audio_chirp);
+    s_faces[0] = (face_t){pet_face_create(), companion_update};
     s_faces[1] = (face_t){face_spectrum(), spectrum_update};
-    s_faces[2] = (face_t){face_orb(), orb_update};
-
-    s_toast = lv_label_create(lv_layer_top());
-    lv_obj_set_style_bg_color(s_toast, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(s_toast, LV_OPA_70, 0);
-    lv_obj_set_style_text_color(s_toast, lv_color_white(), 0);
-    lv_obj_set_style_pad_hor(s_toast, 12, 0);
-    lv_obj_set_style_pad_ver(s_toast, 6, 0);
-    lv_obj_set_style_radius(s_toast, 12, 0);
-    lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -28);
-    lv_obj_set_hidden(s_toast, true);
+    s_faces[2] = (face_t){face_orbits(), orbits_update};
+    s_faces[3] = (face_t){face_orb(), orb_update};
 
     s_current = 0;
+    companion_update();
     lv_screen_load(s_faces[0].screen);
     lv_timer_create(frame_timer_cb, FRAME_MS, NULL);
-    s_rotate_timer = lv_timer_create(rotate_timer_cb, AUTO_ROTATE_MS, NULL);
 }

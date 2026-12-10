@@ -9,13 +9,20 @@
 
 static button_cb_t s_cb;
 
+static void emit(button_event_t event)
+{
+    if (s_cb) s_cb(event);
+}
+
 static void button_task(void *arg)
 {
     bool pressed = false;
     bool long_sent = false;
+    bool last_raw = false;
     int stable_ms = 0;
     int held_ms = 0;
-    bool last_raw = false;
+    int pending_clicks = 0;  // short presses waiting for the double-click window
+    int since_release = 0;
 
     for (;;) {
         const bool raw = gpio_get_level(BOARD_BUTTON_PIN) == 0; // active low
@@ -27,8 +34,12 @@ static void button_task(void *arg)
             if (pressed) {
                 held_ms = 0;
                 long_sent = false;
-            } else if (!long_sent && s_cb) {
-                s_cb(BUTTON_EVENT_CLICK);
+            } else if (!long_sent) {
+                since_release = 0;
+                if (++pending_clicks == 2) {
+                    pending_clicks = 0;
+                    emit(BUTTON_EVENT_DOUBLE_CLICK);
+                }
             }
         }
 
@@ -36,7 +47,14 @@ static void button_task(void *arg)
             held_ms += POLL_MS;
             if (!long_sent && held_ms >= BUTTON_LONG_PRESS_MS) {
                 long_sent = true;
-                if (s_cb) s_cb(BUTTON_EVENT_LONG_PRESS);
+                pending_clicks = 0;
+                emit(BUTTON_EVENT_LONG_PRESS);
+            }
+        } else if (pending_clicks == 1) {
+            since_release += POLL_MS;
+            if (since_release >= BUTTON_DOUBLE_CLICK_MS) {
+                pending_clicks = 0;
+                emit(BUTTON_EVENT_CLICK);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));

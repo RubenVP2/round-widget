@@ -9,16 +9,12 @@ static const char *TAG = "main";
 static void on_button(button_event_t event)
 {
     if (!display_lock()) return;
-    if (event == BUTTON_EVENT_CLICK) {
-        ui_next_face();
-        display_unlock();
-        audio_beep(2200, 25);
-    } else {
-        const bool on = ui_toggle_auto_rotate();
-        display_unlock();
-        audio_beep(on ? 880 : 1320, 70);
-        audio_beep(on ? 1320 : 880, 70);
+    switch (event) {
+    case BUTTON_EVENT_CLICK:        ui_click(); break;
+    case BUTTON_EVENT_DOUBLE_CLICK: ui_double_click(); break;
+    case BUTTON_EVENT_LONG_PRESS:   ui_long_press(); break;
     }
+    display_unlock();
 }
 
 void app_main(void)
@@ -38,5 +34,5 @@ void app_main(void)
     if (audio_ok) audio_chime();
 
     ESP_ERROR_CHECK(button_init(on_button));
-    ESP_LOGI(TAG, "ready: click = next face, long press = auto rotation on/off");
+    ESP_LOGI(TAG, "ready: click = pet, double click = next face, long press = sleep/wake");
 }

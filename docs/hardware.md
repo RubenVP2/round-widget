@@ -51,6 +51,11 @@ GPIO 12–17 are wired to the flash, GPIO 18/19 to USB.
 - I2S standard mode, factory firmware runs at 24 kHz in and out, 16-bit
 - One button only (BOOT, GPIO 9)
 
+## LEDs
+
+The two white LEDs stay lit even with the backlight off and the codec stopped: they are wired to the power
+rail and cannot be controlled from software. Cover them, or remove their series resistor, to turn them off.
+
 ## Restoring the factory firmware
 
 A full 16 MB dump is kept locally (never committed). To restore it:

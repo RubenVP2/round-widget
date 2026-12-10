@@ -38,8 +38,11 @@ static const char *TAG = "audio";
 #define FIRST_BIN        2      // 125 Hz
 #define LAST_BIN         112    // 7 kHz
 
+#define MIC_MUTE_BLOCKS  10     // ~160 ms ignored after playback (our own echo)
+
 typedef struct {
-    uint16_t freq_hz;
+    uint16_t freq_start;  // Hz; the pitch slides linearly to freq_end
+    uint16_t freq_end;
     uint16_t duration_ms;
 } tone_t;
 
@@ -156,7 +159,8 @@ static void play_tones(const tone_t *first)
     vTaskDelay(pdMS_TO_TICKS(PA_SETTLE_MS));
     do {
         const int total = AUDIO_SAMPLE_RATE * tone.duration_ms / 1000;
-        const uint32_t inc = (uint32_t)(((uint64_t)tone.freq_hz << 32) / AUDIO_SAMPLE_RATE);
+        const int64_t inc0 = ((int64_t)tone.freq_start << 32) / AUDIO_SAMPLE_RATE;
+        const int64_t inc1 = ((int64_t)tone.freq_end << 32) / AUDIO_SAMPLE_RATE;
         uint32_t phase = 0;
         for (int done = 0; done < total;) {
             const int n = (total - done) < 256 ? (total - done) : 256;
@@ -165,7 +169,7 @@ static void play_tones(const tone_t *first)
                 if (done < FADE_SAMPLES) env = env * done / FADE_SAMPLES;
                 if (total - done < FADE_SAMPLES) env = env * (total - done) / FADE_SAMPLES;
                 buf[i] = (int16_t)((s_sine[phase >> 24] * env) >> 15);
-                phase += inc;
+                phase += (uint32_t)(inc0 + (inc1 - inc0) * done / total);
             }
             esp_codec_dev_write(s_speaker, buf, n * sizeof(int16_t));
         }
@@ -177,11 +181,20 @@ static void play_tones(const tone_t *first)
     gpio_set_level(BOARD_PA_PIN_EN, 0);
 }
 
-void audio_beep(int freq_hz, int duration_ms)
+void audio_chirp(int freq_start_hz, int freq_end_hz, int duration_ms)
 {
     if (!s_tones) return;
-    const tone_t t = {.freq_hz = (uint16_t)freq_hz, .duration_ms = (uint16_t)duration_ms};
+    const tone_t t = {
+        .freq_start = (uint16_t)freq_start_hz,
+        .freq_end = (uint16_t)freq_end_hz,
+        .duration_ms = (uint16_t)duration_ms,
+    };
     xQueueSend(s_tones, &t, 0);
+}
+
+void audio_beep(int freq_hz, int duration_ms)
+{
+    audio_chirp(freq_hz, freq_hz, duration_ms);
 }
 
 void audio_chime(void)
@@ -226,12 +239,22 @@ static void audio_task(void *arg)
     int level = 0;
     for (int b = 0; b < AUDIO_BANDS; b++) band_floor[b] = -1.0f;
 
+    int mute_blocks = 0;
     for (;;) {
         tone_t tone;
-        if (xQueueReceive(s_tones, &tone, 0) == pdTRUE) play_tones(&tone);
+        if (xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
+            play_tones(&tone);
+            mute_blocks = MIC_MUTE_BLOCKS;
+        }
 
         if (esp_codec_dev_read(s_mic, samples, sizeof(samples)) != ESP_CODEC_DEV_OK) {
             vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+        // Right after playback the microphone still hears our own sound:
+        // drop those blocks and keep the last values.
+        if (mute_blocks > 0) {
+            mute_blocks--;
             continue;
         }
 
