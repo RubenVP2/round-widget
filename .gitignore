@@ -1,0 +1,21 @@
+# ESP-IDF build output
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Never publish flash dumps or anything device-specific
+backup/
+*.bin
+*.elf
+*.map
+
+# Local secrets, if ever needed
+secrets.h
+*.local.*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
