@@ -14,7 +14,7 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   - idle life: random blinks (sometimes double), glances around, curious squints
   - listens when the room gets louder, jumps when there is a bang, gets grumpy if startled too often
   - dances with happy "^ ^" eyes and blush, bouncing on the beats of music
-  - gets drowsy after 2 min of silence, falls asleep after 4 (screen dims, floating z's)
+  - gets drowsy after 2 min of silence, falls asleep after 4 (floating z's)
   - loves being petted (button), gets excited if you keep going
   - chirps instead of beeps; the microphone ignores its own sounds
   - the mood logic (`pet_brain.c`) is plain C with no LVGL / ESP-IDF dependency
@@ -25,6 +25,7 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
 - [x] Microphone analysis: loudness + 24-band spectrum from a homemade fixed-point FFT
   (the ESP32-C3 has no FPU), with per-band adaptive noise floor
 - [x] Beeps and a boot chime through the speaker (amplifier powered only while playing)
+- [x] The two RGB LEDs are off by default, or glow with the companion's eye colour (`idf.py menuconfig`)
 - [x] One button:
 
   | Gesture      | Action                                                        |
@@ -37,8 +38,14 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
 
 ## Hardware
 
-See [docs/hardware.md](docs/hardware.md) for the full pin map. The board is not documented by the vendor; the
-pins were recovered from the factory firmware.
+See [docs/hardware.md](docs/hardware.md) for the full pin map. The pins were first recovered from the factory
+firmware, then checked against the vendor schematic.
+
+## Case
+
+A 3D-printable case shaped like a little sitting creature, with the display as its face: see [case/](case/README.md).
+
+<img src="case/img/three_quarter.png" width="240" alt="the case">
 
 ## Build and flash
 

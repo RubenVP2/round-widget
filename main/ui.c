@@ -8,7 +8,7 @@
 #include <math.h>
 
 #include "audio.h"
-#include "display.h"
+#include "leds.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -23,8 +23,6 @@
 #define FACE_COUNT       4
 #define FRAME_MS         40      // 25 fps
 #define HOME_AFTER_MS    30000   // other faces go back to the companion after this
-#define BRIGHTNESS_AWAKE 80
-#define BRIGHTNESS_SLEEP 8
 #define CENTER           120
 
 typedef struct {
@@ -276,15 +274,12 @@ static void companion_update(void)
     }
 }
 
-// Dim the screen while the companion sleeps on screen.
-static void update_brightness(void)
+// The RGB LEDs (if enabled in menuconfig) glow with the companion's eyes,
+// and go dark while it sleeps or another face is shown.
+static void update_leds(void)
 {
-    static int current = -1;
-    const int wanted = (s_current == 0 && s_pet.mood == PET_SLEEP) ? BRIGHTNESS_SLEEP : BRIGHTNESS_AWAKE;
-    if (wanted != current) {
-        display_set_brightness(wanted);
-        current = wanted;
-    }
+    const bool on = s_current == 0 && s_pet.mood != PET_SLEEP;
+    leds_set(on ? pet_brain_pose(&s_pet)->color : 0);
 }
 
 // ---------- navigation ----------
@@ -298,7 +293,7 @@ static void show_face(int index)
 static void frame_timer_cb(lv_timer_t *t)
 {
     s_faces[s_current].update();
-    update_brightness();
+    update_leds();
 
     if (s_current != 0 && esp_timer_get_time() - s_last_input_us > HOME_AFTER_MS * 1000LL) {
         show_face(0);

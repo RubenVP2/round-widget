@@ -20,7 +20,7 @@ the pin map below was recovered from the factory firmware.
 |------|-------------------------------|------------------------------------|
 | 0    | LCD SPI SCLK                  |                                    |
 | 1    | LCD DC                        |                                    |
-| 2    | LCD backlight                 | PWM (LEDC)                         |
+| 2    | WS2812B RGB LEDs data         | 2 LEDs fed in parallel, see below  |
 | 3    | I2C SDA (ES8311 control)      | internal pull-up enabled           |
 | 4    | I2C SCL (ES8311 control)      |                                    |
 | 5    | I2S DOUT  → codec (speaker)   |                                    |
@@ -51,10 +51,24 @@ GPIO 12–17 are wired to the flash, GPIO 18/19 to USB.
 - I2S standard mode, factory firmware runs at 24 kHz in and out, 16-bit
 - One button only (BOOT, GPIO 9)
 
-## LEDs
+## LEDs and backlight
 
-The two white LEDs stay lit even with the backlight off and the codec stopped: they are wired to the power
-rail and cannot be controlled from software. Cover them, or remove their series resistor, to turn them off.
+Confirmed with the vendor schematic (`Toy-AI-Core-C3-MINI.pdf`, from the board's wiki):
+
+- GPIO 2 drives the DIN of a WS2812B on the main board, and the same line goes to the "RGB" connector, where
+  the small RGB board carries a second WS2812B. Both receive the same data, so they always show the same colour.
+- The LCD backlight is **not** on a GPIO: its cathode goes to ground through a 5.1 ohm resistor (R12), so it is
+  always on at full brightness and cannot be dimmed.
+
+Early versions of this firmware mistook GPIO 2 for a PWM backlight. A 20 kHz PWM on a WS2812B data line reads as
+a stream of "1" bits, which latches both LEDs to full white. The firmware now sends "black" at boot; what the LEDs
+do afterwards is set in `idf.py menuconfig` → *Round widget* → *RGB LEDs* (off by default).
+
+## Board dimensions
+
+From the vendor drawing: 30.03 x 30.00 mm PCB, 32.54 mm including the USB-C overhang, four mounting holes on a
+26.05 mm square. All cable connectors are 1.25 mm pitch. The vendor 3D model (`Toy-AI-Core-C3-MINI.step`) is
+published on the same wiki page.
 
 ## Restoring the factory firmware
 

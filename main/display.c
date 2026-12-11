@@ -1,7 +1,6 @@
 #include "display.h"
 
 #include "board.h"
-#include "driver/ledc.h"
 #include "esp_check.h"
 #include "esp_lcd_gc9a01.h"
 #include "esp_lcd_panel_io.h"
@@ -14,49 +13,12 @@ static const char *TAG = "display";
 // Partial draw buffer: 24 lines, double buffered (~23 KB of RAM in total).
 #define DRAW_BUF_LINES 24
 
-#define BL_LEDC_TIMER   LEDC_TIMER_0
-#define BL_LEDC_CHANNEL LEDC_CHANNEL_0
-#define BL_LEDC_RES     LEDC_TIMER_10_BIT
-
 // Extra gamma-ish registers the factory firmware sends after init.
 static const uint8_t k_cmd62[] = {0x18, 0x0D, 0x71, 0xED, 0x70, 0x70, 0x18, 0x0F, 0x71, 0xEF, 0x70, 0x70};
 static const uint8_t k_cmd63[] = {0x18, 0x11, 0x71, 0xF1, 0x70, 0x70, 0x18, 0x13, 0x71, 0xF3, 0x70, 0x70};
 
-static esp_err_t backlight_init(void)
-{
-    const ledc_timer_config_t timer = {
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = BL_LEDC_RES,
-        .timer_num = BL_LEDC_TIMER,
-        .freq_hz = 20000,
-        .clk_cfg = LEDC_AUTO_CLK,
-    };
-    ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "backlight timer");
-
-    const ledc_channel_config_t channel = {
-        .gpio_num = BOARD_LCD_PIN_BL,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel = BL_LEDC_CHANNEL,
-        .timer_sel = BL_LEDC_TIMER,
-        .duty = 0,
-        .flags.output_invert = BOARD_LCD_BL_INVERT,
-    };
-    return ledc_channel_config(&channel);
-}
-
-void display_set_brightness(int percent)
-{
-    if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
-    const uint32_t max = (1u << BL_LEDC_RES) - 1;
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, BL_LEDC_CHANNEL, max * percent / 100);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, BL_LEDC_CHANNEL);
-}
-
 esp_err_t display_init(void)
 {
-    ESP_RETURN_ON_ERROR(backlight_init(), TAG, "backlight");
-
     const spi_bus_config_t bus = {
         .mosi_io_num = BOARD_LCD_PIN_MOSI,
         .miso_io_num = GPIO_NUM_NC,
@@ -124,7 +86,6 @@ esp_err_t display_init(void)
         return ESP_FAIL;
     }
 
-    display_set_brightness(80);
     ESP_LOGI(TAG, "GC9A01 %dx%d ready", BOARD_LCD_WIDTH, BOARD_LCD_HEIGHT);
     return ESP_OK;
 }

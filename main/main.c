@@ -2,6 +2,7 @@
 #include "button.h"
 #include "display.h"
 #include "esp_log.h"
+#include "leds.h"
 #include "ui.h"
 
 static const char *TAG = "main";
@@ -20,6 +21,9 @@ static void on_button(button_event_t event)
 void app_main(void)
 {
     ESP_LOGI(TAG, "round-widget starting");
+
+    // First thing: switch the RGB LEDs off (their data line floats until then).
+    if (leds_init() != ESP_OK) ESP_LOGE(TAG, "RGB LEDs unavailable");
 
     // Audio first: once the faces animate, LVGL keeps the single core busy.
     // The widget still works without sound if the codec fails to start.

@@ -19,3 +19,4 @@ secrets.h
 .idea/
 .DS_Store
 Thumbs.db
+vendor/
