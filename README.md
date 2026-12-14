@@ -5,7 +5,7 @@ Homemade firmware for the cheap **ESP32-C3 1.28" round-screen "AI toy" boards** 
 fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. No account, no vendor cloud.
 
 > Status: early. Companion face, sound-reactive faces and sounds work. Wi-Fi setup hotspot, clock and weather
-> are next.
+> are next: until then, the time, weather and network state can be set from the USB serial console.
 
 ## Features
 
@@ -15,24 +15,43 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   - listens when the room gets louder, jumps when there is a bang, gets grumpy if startled too often
   - dances with happy "^ ^" eyes and blush, bouncing on the beats of music
   - gets drowsy after 2 min of silence, falls asleep after 4 (floating z's)
-  - loves being petted (button), gets excited if you keep going
+  - loves being petted (button), gets excited if you keep going; purrs while you hold the button, and a
+    gauge fills on the edge: hold it to the end to put it to bed
+  - a **listening glow** on the edge of the screen, coloured by what it hears (voice, music, a whistle, a knock,
+    noise). The board has one microphone channel, so the glow's angle comes from the spectrum (lows at the
+    bottom, highs at the top); `hearing_set_direction()` is ready for a two-microphone mod
+  - follows a whistle with its eyes (higher note, higher look), then chirps the tune back
+  - nods along when you talk, sways from side to side on the beats when it dances
+  - a double clap: it winks, then its eyes turn into the time for a few seconds
+  - sneezes now and then, yawns at bedtime
+  - lives with the world: dawn, dusk and night glow at the bottom, dimmer eyes at night; rain drops sliding on
+    the edge (it looks up at them), frost and shivers when cold, heavy lids and a warm glow when hot,
+    lightning that makes it jump, three puzzled dots when the Wi-Fi is lost
   - chirps instead of beeps; the microphone ignores its own sounds
-  - the mood logic (`pet_brain.c`) is plain C with no LVGL / ESP-IDF dependency
+  - the mood logic (`pet_brain.c`) and the sound analysis (`hearing.c`) are plain C with no LVGL / ESP-IDF
+    dependency
 - [x] Sound-reactive faces
+  - **Halo**: a ring of 48 segments lit by the spectrum, and the listening glow
+  - **Giant eye**: the pupil widens with the volume, the iris lights up by band, it looks toward new sounds
+  - **Orbit clock**: hour and minute as two stars on their orbits, the seconds a comet on the edge
   - **Spectrum**: 48 radial bars with peak caps, lows at the bottom, highs at the top
   - **Orbits**: three rings that spin faster and thicken with the volume
   - **Orb**: a bubble that swells and shifts colour with the volume
 - [x] Microphone analysis: loudness + 24-band spectrum from a homemade fixed-point FFT
-  (the ESP32-C3 has no FPU), with per-band adaptive noise floor
-- [x] Beeps and a boot chime through the speaker (amplifier powered only while playing)
-- [x] The two RGB LEDs are off by default, or glow with the companion's eye colour (`idf.py menuconfig`)
+  (the ESP32-C3 has no FPU), with per-band adaptive noise floor; beats, knocks, pitch and the kind of sound
+- [x] Chirps, a boot chime, a sneeze, a yawn and a purr through the speaker (amplifier powered only while playing)
+- [x] The two RGB LEDs echo the screen: the listening glow or the eyes, a slow blue breath while it sleeps, a
+  white flash when it jumps or winks (or always off: `idf.py menuconfig`)
 - [x] One button:
 
   | Gesture      | Action                                                        |
   |--------------|---------------------------------------------------------------|
   | click        | pet the companion (or go back to it from another face)        |
   | double click | next face (other faces return to the companion after 30 s)    |
-  | long press   | companion goes to sleep / wakes up                            |
+  | hold         | the companion purrs; a gauge fills on the edge                |
+  | hold 2 s     | gauge full: companion goes to sleep / wakes up                |
+- [x] USB serial console (`idf.py monitor`, then type `help`): `time 21:30`, `weather rain|cold|hot|storm|clear`,
+  `net up|down|none`, and `sneeze`, `yawn`, `clock`, `sleep` to play a scene
 - [ ] Homemade Wi-Fi setup hotspot (credentials stay on the device)
 - [ ] Clock (NTP) and weather ([Open-Meteo](https://open-meteo.com), no API key)
 

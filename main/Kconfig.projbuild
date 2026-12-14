@@ -2,7 +2,7 @@ menu "Round widget"
 
     choice WIDGET_LED_MODE
         prompt "RGB LEDs"
-        default WIDGET_LED_OFF
+        default WIDGET_LED_MOOD
         help
             The board has two WS2812B RGB LEDs (on the main board and on the
             small "RGB" board). Choose what they do.
@@ -10,13 +10,13 @@ menu "Round widget"
         config WIDGET_LED_OFF
             bool "Always off"
         config WIDGET_LED_MOOD
-            bool "Glow with the companion's eye colour"
+            bool "Echo the screen: the glow of the sound, the eyes, a breath in sleep"
     endchoice
 
     config WIDGET_LED_BRIGHTNESS
         int "LED brightness (1-255)"
         depends on WIDGET_LED_MOOD
         range 1 255
-        default 24
+        default 64
 
 endmenu

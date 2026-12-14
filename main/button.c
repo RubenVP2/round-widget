@@ -18,6 +18,7 @@ static void button_task(void *arg)
 {
     bool pressed = false;
     bool long_sent = false;
+    bool hold_sent = false;
     bool last_raw = false;
     int stable_ms = 0;
     int held_ms = 0;
@@ -34,7 +35,11 @@ static void button_task(void *arg)
             if (pressed) {
                 held_ms = 0;
                 long_sent = false;
-            } else if (!long_sent) {
+                hold_sent = false;
+            } else if (hold_sent) {
+                if (!long_sent) emit(BUTTON_EVENT_HOLD_END);
+                pending_clicks = 0;
+            } else {
                 since_release = 0;
                 if (++pending_clicks == 2) {
                     pending_clicks = 0;
@@ -45,6 +50,11 @@ static void button_task(void *arg)
 
         if (pressed) {
             held_ms += POLL_MS;
+            if (!hold_sent && held_ms >= BUTTON_HOLD_MS) {
+                hold_sent = true;
+                pending_clicks = 0;
+                emit(BUTTON_EVENT_HOLD_START);
+            }
             if (!long_sent && held_ms >= BUTTON_LONG_PRESS_MS) {
                 long_sent = true;
                 pending_clicks = 0;

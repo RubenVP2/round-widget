@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "leds.h"
 #include "ui.h"
+#include "world.h"
 
 static const char *TAG = "main";
 
@@ -13,7 +14,9 @@ static void on_button(button_event_t event)
     switch (event) {
     case BUTTON_EVENT_CLICK:        ui_click(); break;
     case BUTTON_EVENT_DOUBLE_CLICK: ui_double_click(); break;
+    case BUTTON_EVENT_HOLD_START:   ui_hold_start(); break;
     case BUTTON_EVENT_LONG_PRESS:   ui_long_press(); break;
+    case BUTTON_EVENT_HOLD_END:     ui_hold_end(); break;
     }
     display_unlock();
 }
@@ -38,5 +41,6 @@ void app_main(void)
     if (audio_ok) audio_chime();
 
     ESP_ERROR_CHECK(button_init(on_button));
-    ESP_LOGI(TAG, "ready: click = pet, double click = next face, long press = sleep/wake");
+    world_init();
+    ESP_LOGI(TAG, "ready: click = pet, double click = next face, hold = purr, hold 2 s = sleep/wake");
 }
