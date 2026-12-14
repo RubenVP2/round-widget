@@ -62,6 +62,7 @@ static void print_help(void)
            "  weather clear|rain|cold|hot|storm\n"
            "  net none|up|down                   Wi-Fi state (none = not set up)\n"
            "  sneeze | yawn | clock | sleep      play a scene\n"
+           "  face                               next face, like a double click\n"
            "  status\n");
 }
 
@@ -103,6 +104,8 @@ static void run(char *line)
         s_request = WORLD_REQ_CLOCK;
     } else if (strcmp(cmd, "sleep") == 0) {
         s_request = WORLD_REQ_SLEEP;
+    } else if (strcmp(cmd, "face") == 0) {
+        s_request = WORLD_REQ_NEXT_FACE;
     } else if (strcmp(cmd, "status") == 0) {
         print_status();
     } else {

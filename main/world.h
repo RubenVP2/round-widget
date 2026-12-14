@@ -12,6 +12,7 @@ typedef enum {
     WORLD_REQ_YAWN,
     WORLD_REQ_CLOCK,
     WORLD_REQ_SLEEP,
+    WORLD_REQ_NEXT_FACE,
 } world_request_t;
 
 // Start the console task.

@@ -16,10 +16,13 @@ typedef enum { PROFILE_GLOW, PROFILE_IRIS } profile_t;
 static float profile(profile_t p, float d)
 {
     if (p == PROFILE_IRIS) {
-        // Bright near the pupil, a darker band, then black at the rim.
+        // Bright near the pupil, a darker band, a deep rim (tinted, 15 % of the
+        // iris colour reads as the dark teal of the white of the eye), then a
+        // one-pixel anti-aliased edge.
         if (d < 0.30f) return 1.0f;
-        if (d < 0.75f) return 1.0f - (d - 0.30f) / 0.45f * 0.6f;
-        if (d < 1.0f) return 0.4f * (1.0f - d) / 0.25f;
+        if (d < 0.75f) return 1.0f - (d - 0.30f) / 0.45f * 0.58f;
+        if (d < 0.985f) return 0.42f - (d - 0.75f) / 0.235f * 0.27f;
+        if (d < 1.0f) return 0.15f * (1.0f - d) / 0.015f;
         return 0.0f;
     }
     const float k = d < 1.0f ? 1.0f - d : 0.0f;

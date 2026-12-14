@@ -1,5 +1,6 @@
 #include "faces.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 #include "esp_random.h"
@@ -122,30 +123,72 @@ static edge_glow_t s_halo_glow;
 static uint8_t s_seg_band[SEGMENTS];
 static lv_color_t s_seg_color[SEGMENTS];
 static uint16_t s_seg_level[SEGMENTS];
+static lv_area_t s_seg_box[SEGMENTS];       // screen area of each segment
+static lv_area_t s_octant_box[8];           // 6 segments each: what gets invalidated
+static lv_image_dsc_t s_seg_img[SEGMENTS];   // each segment's shape, computed once (A8)
+
+#define REDRAW_STEP 40   // a level must move this much (of 1000) to be redrawn
+
+static bool overlaps(const lv_area_t *a, const lv_area_t *b)
+{
+    return a->x1 <= b->x2 && b->x1 <= a->x2 && a->y1 <= b->y2 && b->y1 <= a->y2;
+}
+
+static void grow(lv_area_t *a, lv_point_t p)
+{
+    a->x1 = LV_MIN(a->x1, p.x);
+    a->y1 = LV_MIN(a->y1, p.y);
+    a->x2 = LV_MAX(a->x2, p.x);
+    a->y2 = LV_MAX(a->y2, p.y);
+}
 
 static void halo_draw_cb(lv_event_t *e)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
-    lv_draw_arc_dsc_t wide, thin;
-    lv_draw_arc_dsc_init(&wide);
-    lv_draw_arc_dsc_init(&thin);
-    wide.center.x = thin.center.x = C;
-    wide.center.y = thin.center.y = C;
-    wide.radius = 116;   // outer edge: the arc is drawn inward from it
-    wide.width = 24;
-    thin.radius = 117;
-    thin.width = 7;
+    const lv_area_t *clip = &layer->_clip_area;
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.recolor_opa = LV_OPA_COVER;
     for (int s = 0; s < SEGMENTS; s++) {
-        const int v = s_seg_level[s];   // 0..1000
-        const int mid = (s * 360 + 180) / SEGMENTS - 90;   // LVGL: 0 = 3 o'clock
-        wide.start_angle = thin.start_angle = (mid - 3 + 360) % 360;
-        wide.end_angle = thin.end_angle = (mid + 4 + 360) % 360;
-        wide.color = thin.color = s_seg_color[s];
-        wide.opa = (lv_opa_t)(31 + v * 77 / 1000);
-        thin.opa = (lv_opa_t)(64 + v * 191 / 1000);
-        lv_draw_arc(layer, &wide);
-        lv_draw_arc(layer, &thin);
+        if (!overlaps(&s_seg_box[s], clip) || !s_seg_img[s].data) continue;   // called once per strip
+        d.src = &s_seg_img[s];
+        d.recolor = s_seg_color[s];
+        d.opa = (lv_opa_t)(64 + s_seg_level[s] * 191 / 1000);
+        lv_draw_image(layer, &d, &s_seg_box[s]);
     }
+}
+
+// One segment as an alpha image: a bright outer band and a fainter, wider inner one,
+// with anti-aliased edges. Unscaled A8 images are drawn as a tinted mask: cheap.
+static void make_segment(int s, int th)
+{
+    const lv_area_t *b = &s_seg_box[s];
+    const int w = lv_area_get_width(b), h = lv_area_get_height(b);
+    uint8_t *px = malloc((size_t)w * h);
+    if (!px) return;
+    const float half = 3.4f;   // degrees each side of the centre
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const float dx = b->x1 + x + 0.5f - C, dy = b->y1 + y + 0.5f - C;
+            const float r = sqrtf(dx * dx + dy * dy);
+            float a = atan2f(dx, -dy) * 57.2958f - (float)th;
+            while (a > 180.0f) a -= 360.0f;
+            while (a < -180.0f) a += 360.0f;
+            float k = (half - fabsf(a)) * r * 0.01745f + 0.5f;     // across the sides, in pixels
+            k = k < 0.0f ? 0.0f : k > 1.0f ? 1.0f : k;
+            float rad = r < 110.0f ? 0.42f : 1.0f;                  // inner band fainter
+            const float in = r - 92.0f + 0.5f, out = 117.0f - r + 0.5f;
+            rad *= in < 0.0f ? 0.0f : in > 1.0f ? 1.0f : in;
+            rad *= out < 0.0f ? 0.0f : out > 1.0f ? 1.0f : out;
+            px[y * w + x] = (uint8_t)(k * rad * 255.0f);
+        }
+    }
+    s_seg_img[s] = (lv_image_dsc_t){
+        .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .w = (uint32_t)w, .h = (uint32_t)h,
+                   .stride = (uint32_t)w},
+        .data_size = (uint32_t)(w * h),
+        .data = px,
+    };
 }
 
 lv_obj_t *face_halo_create(void)
@@ -157,6 +200,26 @@ lv_obj_t *face_halo_create(void)
         const int u = th <= 180 ? (180 - th) * 1000 / 180 : (th - 180) * 1000 / 180;   // 0 bottom, 1000 top
         s_seg_band[s] = (uint8_t)LV_MIN(23, u * 24 / 1000);
         s_seg_color[s] = lv_color_mix(lv_color_hex(0x3fe6ff), lv_color_hex(0xff4f8b), (uint8_t)(u * 255 / 1000));
+        // Bounding box of the annular sector, a little padded.
+        lv_area_t *b = &s_seg_box[s];
+        const lv_point_t p0 = on_circle(C, C, th - 4, 92);
+        *b = (lv_area_t){p0.x, p0.y, p0.x, p0.y};
+        for (int a = th - 4; a <= th + 4; a += 4) {
+            grow(b, on_circle(C, C, a, 92));
+            grow(b, on_circle(C, C, a, 117));
+        }
+        b->x1 -= 2;
+        b->y1 -= 2;
+        b->x2 += 2;
+        b->y2 += 2;
+        lv_area_t *o = &s_octant_box[s / 6];
+        if (s % 6 == 0) {
+            *o = *b;
+        } else {
+            grow(o, (lv_point_t){b->x1, b->y1});
+            grow(o, (lv_point_t){b->x2, b->y2});
+        }
+        make_segment(s, th);
     }
     s_halo_ring = full_canvas(scr, halo_draw_cb);
     edge_glow_create(&s_halo_glow, scr);
@@ -167,13 +230,18 @@ lv_obj_t *face_halo_create(void)
 
 void face_halo_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
 {
-    bool changed = false;
-    for (int s = 0; s < SEGMENTS; s++) {
-        const uint16_t v = bands[s_seg_band[s]];
-        if (v / 16 != s_seg_level[s] / 16) changed = true;
-        s_seg_level[s] = v;
+    // Redraw only the eighths of the ring that changed visibly.
+    for (int o = 0; o < 8; o++) {
+        bool changed = false;
+        for (int s = o * 6; s < o * 6 + 6; s++) {
+            const uint16_t v = bands[s_seg_band[s]];
+            if (abs((int)v - (int)s_seg_level[s]) >= REDRAW_STEP || (v == 0 && s_seg_level[s] != 0)) {
+                s_seg_level[s] = v;
+                changed = true;
+            }
+        }
+        if (changed) lv_obj_invalidate_area(s_halo_ring, &s_octant_box[o]);
     }
-    if (changed) lv_obj_invalidate(s_halo_ring);
     edge_glow_update(&s_halo_glow, h, 80);
     // The centre breathes slowly.
     const int br = 64 + (lv_trigo_sin((int16_t)((now * 360 / 5655) % 360)) * 51 >> LV_TRIGO_SHIFT);
@@ -183,7 +251,7 @@ void face_halo_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
 // ---------- giant eye ----------
 
 #define IRIS   GLOW_IRIS_SIZE
-#define FIBERS 48
+#define FIBERS 24   // one per band: each skewed line costs a per-pixel mask
 
 static lv_obj_t *s_ball, *s_iris, *s_ring, *s_pupil, *s_fibers, *s_lid_top, *s_lid_bottom;
 static struct {
@@ -209,10 +277,13 @@ static void eye_draw_cb(lv_event_t *e)
     lv_draw_line_dsc_init(&d);
     d.width = 2;
     d.color = lv_color_hex(0x9ff6ff);
+    const lv_area_t *clip = &layer->_clip_area;
     for (int k = 0; k < FIBERS; k++) {
         const int v = s_eye.fiber[k];
         const int ang = k * 360 / FIBERS;
         const lv_point_t p = on_circle(cx, cy, ang, pr + 3), q = on_circle(cx, cy, ang, IRIS / 2 - 5 - v * 6 / 1000);
+        const lv_area_t box = {LV_MIN(p.x, q.x) - 2, LV_MIN(p.y, q.y) - 2, LV_MAX(p.x, q.x) + 2, LV_MAX(p.y, q.y) + 2};
+        if (!overlaps(&box, clip)) continue;
         d.opa = (lv_opa_t)(31 + v * 178 / 1000);
         d.p1.x = p.x;
         d.p1.y = p.y;
@@ -225,7 +296,8 @@ static void eye_draw_cb(lv_event_t *e)
 lv_obj_t *face_eye_create(void)
 {
     lv_obj_t *scr = new_screen();
-    s_ball = circle(scr, IRIS, 0x04262d, LV_OPA_COVER);
+    // The ball itself is transparent: the iris image fades to near black at its rim.
+    s_ball = circle(scr, IRIS, 0x000000, LV_OPA_TRANSP);
     s_iris = glow_create(s_ball, glow_iris());
     glow_set(s_iris, lv_color_hex(0x1fb8cc), LV_OPA_COVER);
     lv_obj_set_pos(s_iris, 0, 0);
@@ -268,8 +340,9 @@ void face_eye_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
         s_eye.ty = p.y * 14 / 18;
         s_eye.next = now + 1500;
     }
-    s_eye.x_x16 += (s_eye.tx * 16 - s_eye.x_x16) * 3 / 10;
-    s_eye.y_x16 += (s_eye.ty * 16 - s_eye.y_x16) * 3 / 10;
+    // Settle fast: a moving eye redraws half the screen.
+    s_eye.x_x16 += (s_eye.tx * 16 - s_eye.x_x16) * 45 / 100;
+    s_eye.y_x16 += (s_eye.ty * 16 - s_eye.y_x16) * 45 / 100;
     s_eye.pupil_x16 += ((20 * 16 + h->level * 16 * 36 / 1000) - s_eye.pupil_x16) / 4;
     const int ex = C + s_eye.x_x16 / 16, ey = C + s_eye.y_x16 / 16, pr = s_eye.pupil_x16 / 16;
 
@@ -281,9 +354,11 @@ void face_eye_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
 
     bool lit = false;
     for (int k = 0; k < FIBERS; k++) {
-        const uint16_t v = bands[k % 24];
-        if (v / 16 != s_eye.fiber[k] / 16) lit = true;
-        s_eye.fiber[k] = v;
+        const uint16_t v = bands[k];
+        if (abs((int)v - (int)s_eye.fiber[k]) >= REDRAW_STEP || (v == 0 && s_eye.fiber[k] != 0)) {
+            s_eye.fiber[k] = v;
+            lit = true;
+        }
     }
     if (lit) lv_obj_invalidate(s_fibers);
 
@@ -294,6 +369,9 @@ void face_eye_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
     s_eye.open_x100 += (open - s_eye.open_x100) / 2;
     const int o = s_eye.open_x100;
     const int top_mid = C - 69 * o / 100, bottom_mid = C + 70 * o / 100;
+    // The background is black too: a lid only needs drawing where it covers the ball.
+    lv_obj_set_hidden(s_lid_top, top_mid <= ey - IRIS / 2);
+    lv_obj_set_hidden(s_lid_bottom, bottom_mid >= ey + IRIS / 2);
     lv_obj_set_pos(s_lid_top, C - 200, top_mid - 400);
     lv_obj_set_pos(s_lid_bottom, C - 200, bottom_mid);
 }

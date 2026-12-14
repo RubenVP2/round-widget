@@ -348,6 +348,10 @@ static void handle_console(void)
 {
     const world_request_t req = world_take_request();
     if (req == WORLD_REQ_NONE) return;
+    if (req == WORLD_REQ_NEXT_FACE) {
+        ui_double_click();
+        return;
+    }
     if (s_current != 0) show_face(0);
     switch (req) {
     case WORLD_REQ_SNEEZE: pet_brain_sneeze(&s_pet); break;
