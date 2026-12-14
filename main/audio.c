@@ -39,9 +39,21 @@ static const char *TAG = "audio";
 #define LAST_BIN         112    // 7 kHz
 
 #define MIC_MUTE_BLOCKS  10     // ~160 ms ignored after playback (our own echo)
+#define TONAL_FIRST_BIN  7      // 440 Hz: whistles and sung notes live between these
+#define TONAL_LAST_BIN   72     // 4.5 kHz
+
+// Purr: a low buzz whose loudness flutters ~23 times a second.
+#define PURR_HZ          190
+#define PURR_FLUTTER_HZ  23
+#define PURR_AMPLITUDE   9000
+#define VIBRATO_HZ       6
+#define VIBRATO_PCT      3
+
+typedef enum { TONE_GLIDE, TONE_VIBRATO, TONE_NOISE, TONE_REST } tone_kind_t;
 
 typedef struct {
-    uint16_t freq_start;  // Hz; the pitch slides linearly to freq_end
+    uint8_t kind;         // tone_kind_t
+    uint16_t freq_start;  // Hz; the pitch slides linearly to freq_end (noise: band centre)
     uint16_t freq_end;
     uint16_t duration_ms;
 } tone_t;
@@ -52,6 +64,9 @@ static QueueHandle_t s_tones;
 
 static volatile int s_level;
 static volatile uint16_t s_bands[AUDIO_BANDS];
+static volatile int s_tonal;
+static volatile int s_pitch_hz;
+static volatile bool s_purr;
 static uint8_t s_band_edge[AUDIO_BANDS + 1];
 static int16_t s_sine[256];
 
@@ -150,51 +165,168 @@ static void pa_init(void)
 
 // ---------- tones ----------
 
-static void play_tones(const tone_t *first)
-{
-    static int16_t buf[256];
-    tone_t tone = *first;
+static int16_t s_buf[256];
 
+static void pa_on(void)
+{
     gpio_set_level(BOARD_PA_PIN_EN, 1);
     vTaskDelay(pdMS_TO_TICKS(PA_SETTLE_MS));
-    do {
-        const int total = AUDIO_SAMPLE_RATE * tone.duration_ms / 1000;
-        const int64_t inc0 = ((int64_t)tone.freq_start << 32) / AUDIO_SAMPLE_RATE;
-        const int64_t inc1 = ((int64_t)tone.freq_end << 32) / AUDIO_SAMPLE_RATE;
-        uint32_t phase = 0;
-        for (int done = 0; done < total;) {
-            const int n = (total - done) < 256 ? (total - done) : 256;
-            for (int i = 0; i < n; i++, done++) {
-                int env = TONE_AMPLITUDE;
-                if (done < FADE_SAMPLES) env = env * done / FADE_SAMPLES;
-                if (total - done < FADE_SAMPLES) env = env * (total - done) / FADE_SAMPLES;
-                buf[i] = (int16_t)((s_sine[phase >> 24] * env) >> 15);
-                phase += (uint32_t)(inc0 + (inc1 - inc0) * done / total);
-            }
-            esp_codec_dev_write(s_speaker, buf, n * sizeof(int16_t));
-        }
-    } while (xQueueReceive(s_tones, &tone, 0) == pdTRUE);
+}
 
+static void pa_off(void)
+{
     // Push silence through the DMA buffers so the tail plays before muting.
-    memset(buf, 0, sizeof(buf));
-    for (int i = 0; i < 6; i++) esp_codec_dev_write(s_speaker, buf, sizeof(buf));
+    memset(s_buf, 0, sizeof(s_buf));
+    for (int i = 0; i < 6; i++) esp_codec_dev_write(s_speaker, s_buf, sizeof(s_buf));
     gpio_set_level(BOARD_PA_PIN_EN, 0);
 }
 
-void audio_chirp(int freq_start_hz, int freq_end_hz, int duration_ms)
+static int fade(int amplitude, int done, int total)
+{
+    if (done < FADE_SAMPLES) amplitude = amplitude * done / FADE_SAMPLES;
+    if (total - done < FADE_SAMPLES) amplitude = amplitude * (total - done) / FADE_SAMPLES;
+    return amplitude;
+}
+
+static void play_one(const tone_t *tone)
+{
+    const int total = AUDIO_SAMPLE_RATE * tone->duration_ms / 1000;
+    const int64_t inc0 = ((int64_t)tone->freq_start << 32) / AUDIO_SAMPLE_RATE;
+    const int64_t inc1 = ((int64_t)tone->freq_end << 32) / AUDIO_SAMPLE_RATE;
+    const uint32_t lfo_inc = (uint32_t)(((uint64_t)VIBRATO_HZ << 32) / AUDIO_SAMPLE_RATE);
+    // Noise: a 16-bit LFSR through two one-pole low-passes; their difference is a band-pass.
+    // One-pole coefficient ~ 2 pi fc / fs, in Q15: cut-offs at 1.5 x and / 1.5 the centre.
+    int32_t a_hi = (int32_t)((int64_t)9 * tone->freq_start * 32768 / AUDIO_SAMPLE_RATE);
+    const int32_t a_lo = (int32_t)((int64_t)4 * tone->freq_start * 32768 / AUDIO_SAMPLE_RATE);
+    if (a_hi > 32767) a_hi = 32767;
+    static uint16_t lfsr = 0xace1;
+    int32_t lp_hi = 0, lp_lo = 0;
+    uint32_t phase = 0, lfo = 0;
+
+    for (int done = 0; done < total;) {
+        const int n = (total - done) < 256 ? (total - done) : 256;
+        for (int i = 0; i < n; i++, done++) {
+            int32_t v = 0;
+            switch (tone->kind) {
+            case TONE_GLIDE:
+                v = (s_sine[phase >> 24] * fade(TONE_AMPLITUDE, done, total)) >> 15;
+                phase += (uint32_t)(inc0 + (inc1 - inc0) * done / total);
+                break;
+            case TONE_VIBRATO: {
+                // Swell in over 80 ms, fade out over the last third.
+                int env = TONE_AMPLITUDE;
+                const int attack = AUDIO_SAMPLE_RATE * 80 / 1000;
+                if (done < attack) env = env * done / attack;
+                if (done > total * 2 / 3) env = env * (total - done) / (total - total * 2 / 3);
+                const int64_t inc = inc0 + (inc1 - inc0) * done / total;
+                v = (s_sine[phase >> 24] * env) >> 15;
+                phase += (uint32_t)(inc + (inc * s_sine[lfo >> 24] >> 15) * VIBRATO_PCT / 100);
+                lfo += lfo_inc;
+                break;
+            }
+            case TONE_NOISE: {
+                lfsr = (uint16_t)((lfsr >> 1) ^ (-(lfsr & 1u) & 0xb400u));
+                const int32_t x = (int16_t)lfsr;
+                lp_hi += ((x - lp_hi) * a_hi) >> 15;
+                lp_lo += ((x - lp_lo) * a_lo) >> 15;
+                // Sharp attack, linear decay: a "tchoo".
+                int amp = TONE_AMPLITUDE * 3 / 2 * (total - done) / total;
+                if (done < FADE_SAMPLES) amp = amp * done / FADE_SAMPLES;
+                v = ((lp_hi - lp_lo) * amp) >> 14;
+                break;
+            }
+            case TONE_REST:
+                v = 0;
+                break;
+            }
+            if (v > 32767) v = 32767;
+            if (v < -32768) v = -32768;
+            s_buf[i] = (int16_t)v;
+        }
+        esp_codec_dev_write(s_speaker, s_buf, n * sizeof(int16_t));
+    }
+}
+
+static void play_tones(const tone_t *first)
+{
+    tone_t tone = *first;
+    pa_on();
+    do {
+        play_one(&tone);
+    } while (xQueueReceive(s_tones, &tone, 0) == pdTRUE);
+    pa_off();
+}
+
+static void play_purr(void)
+{
+    const uint32_t inc = (uint32_t)(((uint64_t)PURR_HZ << 32) / AUDIO_SAMPLE_RATE);
+    const uint32_t flutter_inc = (uint32_t)(((uint64_t)PURR_FLUTTER_HZ << 32) / AUDIO_SAMPLE_RATE);
+    uint32_t phase = 0, flutter = 0;
+    int amp = 0;
+    // The mic is not read meanwhile: report silence, not the last sound heard.
+    s_level = 0;
+    s_tonal = 0;
+    for (int b = 0; b < AUDIO_BANDS; b++) s_bands[b] = 0;
+    pa_on();
+    while (s_purr || amp > 0) {
+        for (int i = 0; i < 256; i++) {
+            // Ease the loudness in and out so it never clicks.
+            const int target = s_purr ? PURR_AMPLITUDE : 0;
+            if (amp < target) amp += 8;
+            else if (amp > target) amp -= 8;
+            if (amp < 0) amp = 0;
+            // Fundamental plus its octave: a buzz the tiny speaker can render.
+            const int32_t wave = (s_sine[phase >> 24] * 3 + s_sine[(phase * 2) >> 24] * 2) / 5;
+            const int32_t depth = 11 + (s_sine[flutter >> 24] >> 12);   // 3..19, out of 19
+            s_buf[i] = (int16_t)(((wave * amp) >> 15) * depth / 19);
+            phase += inc;
+            flutter += flutter_inc;
+        }
+        esp_codec_dev_write(s_speaker, s_buf, sizeof(s_buf));
+    }
+    pa_off();
+}
+
+static void queue(tone_kind_t kind, int f0, int f1, int ms)
 {
     if (!s_tones) return;
     const tone_t t = {
-        .freq_start = (uint16_t)freq_start_hz,
-        .freq_end = (uint16_t)freq_end_hz,
-        .duration_ms = (uint16_t)duration_ms,
+        .kind = (uint8_t)kind,
+        .freq_start = (uint16_t)f0,
+        .freq_end = (uint16_t)f1,
+        .duration_ms = (uint16_t)ms,
     };
     xQueueSend(s_tones, &t, 0);
 }
 
+void audio_chirp(int freq_start_hz, int freq_end_hz, int duration_ms)
+{
+    queue(TONE_GLIDE, freq_start_hz, freq_end_hz, duration_ms);
+}
+
 void audio_beep(int freq_hz, int duration_ms)
 {
-    audio_chirp(freq_hz, freq_hz, duration_ms);
+    queue(TONE_GLIDE, freq_hz, freq_hz, duration_ms);
+}
+
+void audio_vibrato(int freq_start_hz, int freq_end_hz, int duration_ms)
+{
+    queue(TONE_VIBRATO, freq_start_hz, freq_end_hz, duration_ms);
+}
+
+void audio_noise(int center_hz, int duration_ms)
+{
+    queue(TONE_NOISE, center_hz, center_hz, duration_ms);
+}
+
+void audio_rest(int duration_ms)
+{
+    queue(TONE_REST, 0, 0, duration_ms);
+}
+
+void audio_purr(bool on)
+{
+    s_purr = on;
 }
 
 void audio_chime(void)
@@ -242,6 +374,10 @@ static void audio_task(void *arg)
     int mute_blocks = 0;
     for (;;) {
         tone_t tone;
+        if (s_purr) {
+            play_purr();
+            mute_blocks = MIC_MUTE_BLOCKS;
+        }
         if (xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
             play_tones(&tone);
             mute_blocks = MIC_MUTE_BLOCKS;
@@ -272,6 +408,26 @@ static void audio_task(void *arg)
             bands[b] = follow(bands[b], scale(to_db((float)acc), &band_floor[b], BAND_RANGE_DB), 70, 15);
             s_bands[b] = (uint16_t)bands[b];
         }
+
+        // Tonality: how much of the 440 Hz-4.5 kHz power sits in its strongest peak.
+        // A whistle puts most of it in 2-3 bins; voice and noise spread it out.
+        uint64_t total = 0;
+        int peak = TONAL_FIRST_BIN;
+        for (int k = TONAL_FIRST_BIN; k <= TONAL_LAST_BIN; k++) {
+            total += power[k];
+            if (power[k] > power[peak]) peak = k;
+        }
+        if (peak > TONAL_FIRST_BIN && peak < TONAL_LAST_BIN && total > 0) {
+            const uint64_t in_peak = (uint64_t)power[peak - 1] + power[peak] + power[peak + 1];
+            s_tonal = (int)(in_peak * 1000 / total);
+            // Parabolic interpolation between the bins around the peak.
+            const float a = (float)power[peak - 1], b = (float)power[peak], c = (float)power[peak + 1];
+            const float den = 2.0f * (2.0f * b - a - c);
+            const float off = den > 0.0f ? (c - a) / den : 0.0f;
+            s_pitch_hz = (int)((peak + off) * AUDIO_SAMPLE_RATE / FFT_N);
+        } else {
+            s_tonal = 0;
+        }
     }
 }
 
@@ -285,6 +441,14 @@ int audio_get_level(void)
 void audio_get_bands(uint16_t out[AUDIO_BANDS])
 {
     for (int b = 0; b < AUDIO_BANDS; b++) out[b] = s_bands[b];
+}
+
+void audio_get_frame(audio_frame_t *out)
+{
+    out->level = s_level;
+    audio_get_bands(out->bands);
+    out->tonal = s_tonal;
+    out->pitch_hz = s_pitch_hz;
 }
 
 esp_err_t audio_init(void)
@@ -301,7 +465,7 @@ esp_err_t audio_init(void)
     }
 
     ESP_RETURN_ON_ERROR(codec_init(), TAG, "codec");
-    s_tones = xQueueCreate(8, sizeof(tone_t));
+    s_tones = xQueueCreate(16, sizeof(tone_t));
     if (!s_tones) return ESP_ERR_NO_MEM;
     if (xTaskCreate(audio_task, "audio", 4096, NULL, 6, NULL) != pdPASS) return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "ES8311 ready, %d Hz, %d bands", AUDIO_SAMPLE_RATE, AUDIO_BANDS);

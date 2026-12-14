@@ -1,26 +1,34 @@
 // Faces of the round widget. Every face reacts to the room's sound:
 //   0. companion - a little creature with expressive eyes (home face)
-//   1. spectrum  - 48 radial bars, lows at the bottom, highs at the top
-//   2. orbits    - three rings that spin faster and thicken with the volume
-//   3. orb       - a bubble that swells and shifts colour with the volume
+//   1. halo      - a ring lit by the spectrum, a glow where the sound "comes from"
+//   2. eye       - one giant eye
+//   3. clock     - hour and minute on orbits, the seconds a comet
+//   4. spectrum  - 48 radial bars, lows at the bottom, highs at the top
+//   5. orbits    - three rings that spin faster and thicken with the volume
+//   6. orb       - a bubble that swells and shifts colour with the volume
 #include "ui.h"
 
 #include <math.h>
 
 #include "audio.h"
+#include "faces.h"
+#include "glow.h"
+#include "hearing.h"
 #include "leds.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "lvgl.h"
 #include "pet_brain.h"
 #include "pet_face.h"
+#include "world.h"
 
 #ifndef UI_STATS
 #define UI_STATS 0   // 1 = log frame rate and sound levels every 5 s
 #endif
 
-#define FACE_COUNT       4
+#define FACE_COUNT       7
 #define FRAME_MS         40      // 25 fps
 #define HOME_AFTER_MS    30000   // other faces go back to the companion after this
 #define CENTER           120
@@ -33,6 +41,11 @@ typedef struct {
 static face_t s_faces[FACE_COUNT];
 static int s_current;
 static int64_t s_last_input_us;
+
+// What every face hears, updated once per frame.
+static hearing_t s_hearing;
+static audio_frame_t s_frame;
+static pet_world_t s_world;
 
 static uint32_t now_ms(void)
 {
@@ -73,7 +86,7 @@ static lv_obj_t *new_circle(lv_obj_t *parent)
     return c;
 }
 
-// ---------- face 0: orbits ----------
+// ---------- face 5: orbits ----------
 
 typedef struct {
     lv_obj_t *arc;
@@ -137,7 +150,7 @@ static lv_obj_t *face_orbits(void)
     return scr;
 }
 
-// ---------- face 1: spectrum ring ----------
+// ---------- face 4: spectrum ring ----------
 
 #define BAR_INNER  58
 #define BAR_MIN    5
@@ -221,7 +234,7 @@ static lv_obj_t *face_spectrum(void)
     return scr;
 }
 
-// ---------- face 2: orb ----------
+// ---------- face 6: orb ----------
 
 static lv_obj_t *s_orb;
 static lv_obj_t *s_orb_halo;
@@ -264,22 +277,63 @@ static void companion_update(void)
 {
     const uint32_t now = now_ms();
     static pet_mood_t last_mood = PET_IDLE;
+    static pet_act_t last_act = PET_ACT_NONE;
 
-    pet_brain_step(&s_pet, now, audio_get_level());
-    pet_face_render(pet_brain_pose(&s_pet), now);
+    pet_brain_step(&s_pet, now, &s_hearing, &s_world);
+    pet_face_render(pet_brain_pose(&s_pet), now, &s_world);
 
     if (s_pet.mood != last_mood) {
         ESP_LOGI("pet", "%s -> %s", pet_mood_name(last_mood), pet_mood_name(s_pet.mood));
         last_mood = s_pet.mood;
     }
+    if (s_pet.act != last_act) {
+        if (s_pet.act != PET_ACT_NONE) ESP_LOGI("pet", "scene: %s", pet_act_name(s_pet.act));
+        last_act = s_pet.act;
+    }
 }
 
-// The RGB LEDs (if enabled in menuconfig) glow with the companion's eyes,
-// and go dark while it sleeps or another face is shown.
+static void halo_update(void) { face_halo_update(&s_hearing, s_frame.bands, now_ms()); }
+static void eye_update(void) { face_eye_update(&s_hearing, s_frame.bands, now_ms()); }
+static void clock_update(void) { face_clock_update(&s_hearing, now_ms()); }
+
+// ---------- LEDs ----------
+
+// The RGB LEDs (if enabled in menuconfig) echo the screen: the glow of the
+// sound, or the creature's eyes; a slow blue breath while it sleeps; a white
+// flash when it jumps or winks.
 static void update_leds(void)
 {
-    const bool on = s_current == 0 && s_pet.mood != PET_SLEEP;
-    leds_set(on ? pet_brain_pose(&s_pet)->color : 0);
+    static int r_x16, g_x16, b_x16, a_x100;
+    const uint32_t now = now_ms();
+    const pet_pose_t *pose = pet_brain_pose(&s_pet);
+    const int glow = s_hearing.glow;   // 0..1000
+    uint32_t color;
+    int alpha;   // 0..100
+
+    if (s_current == 0 && s_pet.mood == PET_SLEEP) {
+        color = 0x2a5cff;
+        alpha = 12 + 15 + (lv_trigo_sin((int16_t)((now * 360 / 4000) % 360)) * 15 >> LV_TRIGO_SHIFT);
+    } else if (s_current == 0) {
+        color = glow > 150 ? pose->halo_color : pose->color;
+        alpha = 14 + 55 * glow / 1000;
+    } else {
+        color = s_current == 3 ? 0xffd23f : hear_kind_color(s_hearing.kind);
+        alpha = 12 + 60 * s_hearing.level / 1000;
+    }
+    if (s_current == 0 && pose->led_flash) {
+        color = 0xffffff;
+        alpha = 85;
+    }
+
+    // Ease the colour (40 %) and the brightness (35 %) per frame.
+    r_x16 += ((int)((color >> 16) & 0xff) * 16 - r_x16) * 4 / 10;
+    g_x16 += ((int)((color >> 8) & 0xff) * 16 - g_x16) * 4 / 10;
+    b_x16 += ((int)(color & 0xff) * 16 - b_x16) * 4 / 10;
+    a_x100 += (alpha * 100 - a_x100) * 35 / 100;
+    const uint32_t r = (uint32_t)(r_x16 / 16 * a_x100 / 10000);
+    const uint32_t g = (uint32_t)(g_x16 / 16 * a_x100 / 10000);
+    const uint32_t b = (uint32_t)(b_x16 / 16 * a_x100 / 10000);
+    leds_set((r << 16) | (g << 8) | b);
 }
 
 // ---------- navigation ----------
@@ -290,8 +344,37 @@ static void show_face(int index)
     lv_screen_load_anim(s_faces[index].screen, LV_SCR_LOAD_ANIM_FADE_IN, 350, 0, false);
 }
 
+static void handle_console(void)
+{
+    const world_request_t req = world_take_request();
+    if (req == WORLD_REQ_NONE) return;
+    if (req == WORLD_REQ_NEXT_FACE) {
+        ui_double_click();
+        return;
+    }
+    if (s_current != 0) show_face(0);
+    switch (req) {
+    case WORLD_REQ_SNEEZE: pet_brain_sneeze(&s_pet); break;
+    case WORLD_REQ_YAWN: pet_brain_yawn(&s_pet); break;
+    case WORLD_REQ_CLOCK: pet_brain_show_time(&s_pet); break;
+    case WORLD_REQ_SLEEP: pet_brain_toggle_sleep(&s_pet); break;
+    default: break;
+    }
+}
+
 static void frame_timer_cb(lv_timer_t *t)
 {
+    audio_get_frame(&s_frame);
+    const hear_input_t in = {
+        .level = s_frame.level,
+        .bands = s_frame.bands,
+        .tonal = s_frame.tonal,
+        .pitch_hz = s_frame.pitch_hz,
+    };
+    hearing_step(&s_hearing, now_ms(), &in);
+    world_get(&s_world);
+    handle_console();
+
     s_faces[s_current].update();
     update_leds();
 
@@ -305,10 +388,10 @@ static void frame_timer_cb(lv_timer_t *t)
     const int64_t now = esp_timer_get_time();
     if (since == 0) since = now;
     if (++frames, now - since >= 5000000) {
-        uint16_t bands[AUDIO_BANDS];
-        audio_get_bands(bands);
-        ESP_LOGI("ui", "face %d: %d.%d fps, level %d, bands lo %d mid %d hi %d", s_current,
-                 frames * 10 / 5 / 10, frames * 10 / 5 % 10, audio_get_level(), bands[2], bands[12], bands[20]);
+        ESP_LOGI("ui", "face %d: %d.%d fps, level %d avg %d, %s, centroid %d, tonal %d at %d Hz, heap %u",
+                 s_current, frames * 10 / 5 / 10, frames * 10 / 5 % 10, s_hearing.level, s_hearing.avg,
+                 hear_kind_name(s_hearing.kind), s_hearing.centroid, s_frame.tonal, s_frame.pitch_hz,
+                 (unsigned)esp_get_free_heap_size());
         frames = 0;
         since = now;
     }
@@ -333,6 +416,18 @@ void ui_double_click(void)
     audio_chirp(1800, 2400, 40);
 }
 
+void ui_hold_start(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    if (s_current == 0) pet_brain_hold_start(&s_pet);
+}
+
+void ui_hold_end(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    if (s_current == 0) pet_brain_hold_end(&s_pet);
+}
+
 void ui_long_press(void)
 {
     s_last_input_us = esp_timer_get_time();
@@ -342,11 +437,24 @@ void ui_long_press(void)
 
 void ui_init(void)
 {
-    pet_brain_init(&s_pet, esp_random(), audio_chirp);
+    static const pet_voice_t voice = {
+        .chirp = audio_chirp,
+        .vibrato = audio_vibrato,
+        .noise = audio_noise,
+        .rest = audio_rest,
+        .purr = audio_purr,
+    };
+    glow_init();
+    hearing_init(&s_hearing, esp_random());
+    pet_brain_init(&s_pet, esp_random(), &voice);
+    world_get(&s_world);
     s_faces[0] = (face_t){pet_face_create(), companion_update};
-    s_faces[1] = (face_t){face_spectrum(), spectrum_update};
-    s_faces[2] = (face_t){face_orbits(), orbits_update};
-    s_faces[3] = (face_t){face_orb(), orb_update};
+    s_faces[1] = (face_t){face_halo_create(), halo_update};
+    s_faces[2] = (face_t){face_eye_create(), eye_update};
+    s_faces[3] = (face_t){face_clock_create(), clock_update};
+    s_faces[4] = (face_t){face_spectrum(), spectrum_update};
+    s_faces[5] = (face_t){face_orbits(), orbits_update};
+    s_faces[6] = (face_t){face_orb(), orb_update};
 
     s_current = 0;
     companion_update();
