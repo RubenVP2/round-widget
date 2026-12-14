@@ -342,7 +342,10 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
         }
 
         // Steady beats: dance.
-        if (calm_mood && count_since(h->onsets, 8, now, DANCE_WINDOW) >= DANCE_ONSETS && avg > DANCE_MIN_AVG) {
+        // (Only on a beat: the dance stops DANCE_STOP after the last one, which
+        // must not be older than that when it starts.)
+        if (calm_mood && h->onset && count_since(h->onsets, 8, now, DANCE_WINDOW) >= DANCE_ONSETS &&
+            avg > DANCE_MIN_AVG) {
             set_mood(b, PET_DANCE, 0);
             chirp(b, 1200, 1600, 50);
             chirp(b, 1600, 1200, 50);

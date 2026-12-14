@@ -53,7 +53,8 @@ typedef struct {
 
 static eye_t s_eyes[2];
 static lv_obj_t *s_zzz[ZZZ_COUNT];
-static lv_obj_t *s_horizon, *s_halo, *s_halo_arc, *s_fx, *s_charge, *s_flash;
+static lv_obj_t *s_horizon, *s_fx, *s_charge, *s_flash;
+static edge_glow_t s_edge;
 static pet_pose_t s_cur;
 static lv_color_t s_color, s_halo_color;
 static uint8_t s_cheeks = 255;   // force the first update
@@ -210,6 +211,7 @@ static lv_point_t drop_point(const drop_t *d, int back_mdeg)
 static void fx_draw_cb(lv_event_t *e)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
+    edge_glow_draw(&s_edge, layer);
 
     // Rain drops sliding along the edge, with a short trail.
     if (s_drop_count > 0) {
@@ -354,9 +356,7 @@ lv_obj_t *pet_face_create(void)
 
     s_horizon = glow_create(scr, glow_horizon());
     lv_obj_set_pos(s_horizon, (240 - GLOW_HORIZON_W) / 2, 240 - GLOW_HORIZON_H);
-    s_halo = glow_create(scr, glow_disc());
-    s_halo_arc = edge_arc(scr, lv_color_white(), 4);
-    lv_arc_set_angles(s_halo_arc, 0, 60);
+    lv_obj_t *edge_disc_parent = scr;   // the disc sits under the eyes, its arc in the effects layer
 
     for (int i = 0; i < 2; i++) {
         eye_t *e = &s_eyes[i];
@@ -387,6 +387,8 @@ lv_obj_t *pet_face_create(void)
     lv_obj_set_size(s_fx, 240, 240);
     lv_obj_set_clickable(s_fx, false);
     lv_obj_add_event_cb(s_fx, fx_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    edge_glow_init(&s_edge, edge_disc_parent, s_fx);
+    lv_obj_move_to_index(s_edge.disc, 1);   // just above the horizon, below the eyes
 
     s_charge = edge_arc(scr, lv_color_hex(0xbff6ff), 4);
     lv_arc_set_rotation(s_charge, 270);
@@ -464,36 +466,8 @@ static void render_zzz(bool on, uint32_t now)
 
 static void render_halo(const pet_pose_t *t)
 {
-    static int last_angle = -1, last_opa = -1;
-    static lv_color_t last_color;
-    s_halo_color = lv_color_mix(lv_color_hex(t->halo_color), s_halo_color, 40);
-    const int opa = t->halo_glow * 128 / 1000;
-    const int angle = t->halo_angle;
-    if (opa < 3) {
-        if (last_opa != 0) {
-            lv_obj_set_hidden(s_halo, true);
-            lv_obj_set_hidden(s_halo_arc, true);
-            last_opa = 0;
-        }
-        return;
-    }
-    if (last_opa <= 0) {
-        lv_obj_set_hidden(s_halo, false);
-        lv_obj_set_hidden(s_halo_arc, false);
-    }
-    if (angle != last_angle) {
-        const lv_point_t c = on_circle(angle, 120);
-        lv_obj_set_pos(s_halo, c.x - GLOW_DISC_SIZE / 2, c.y - GLOW_DISC_SIZE / 2);
-        lv_arc_set_rotation(s_halo_arc, (uint32_t)((angle - 90 - 30 + 720) % 360));
-        last_angle = angle;
-    }
-    if (opa != last_opa || !lv_color_eq(s_halo_color, last_color)) {
-        glow_set(s_halo, s_halo_color, (lv_opa_t)opa);
-        lv_obj_set_style_arc_color(s_halo_arc, s_halo_color, LV_PART_INDICATOR);
-        lv_obj_set_style_arc_opa(s_halo_arc, (lv_opa_t)(opa * 2 > 255 ? 255 : opa * 2), LV_PART_INDICATOR);
-        last_opa = opa;
-        last_color = s_halo_color;
-    }
+    s_halo_color = lv_color_mix(lv_color_hex(t->halo_color), s_halo_color, 100);
+    edge_glow_set(&s_edge, t->halo_angle, t->halo_glow * 128 / 1000, s_halo_color);
 }
 
 // Dawn, dusk and night as a glow rising from the bottom; heat wavers there.
@@ -548,10 +522,8 @@ static void render_fx(const pet_pose_t *t, const pet_world_t *w, uint32_t now, u
     s_wifi_dots = dots;
 
     // The time in the eyes.
-    if (t->digits > 0 || s_digits > 0) {
-        const lv_area_t a = {CX - 52 - 36, CY - 32, CX + 52 + 36, CY + 32};
-        invalidate_box(&a);
-    }
+    static char shown[4];
+    bool redraw = t->digits != s_digits;
     s_digits = t->digits;
     if (t->digits > 0) {
         const int m = w->minute_of_day;
@@ -563,6 +535,14 @@ static void render_fx(const pet_pose_t *t, const pet_world_t *w, uint32_t now, u
             s_time[2] = (char)('0' + m % 60 / 10);
             s_time[3] = (char)('0' + m % 10);
         }
+        for (int i = 0; i < 4; i++) {
+            if (s_time[i] != shown[i]) redraw = true;
+            shown[i] = s_time[i];
+        }
+    }
+    if (redraw) {
+        const lv_area_t a = {CX - 52 - 36, CY - 32, CX + 52 + 36, CY + 32};
+        invalidate_box(&a);
     }
     // The eyes make way for the digits.
     const bool hide = t->digits > 0;

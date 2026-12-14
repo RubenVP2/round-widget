@@ -59,59 +59,12 @@ static lv_point_t on_circle(int cx, int cy, int angle, int r)
     };
 }
 
-// The glow on the edge where the sound "comes from": a soft disc and a short arc.
-typedef struct {
-    lv_obj_t *disc, *arc;
-    lv_color_t color;
-    int angle, opa;
-} edge_glow_t;
-
-static void edge_glow_create(edge_glow_t *g, lv_obj_t *parent)
+// The edge glow follows the colour of what is heard, and keeps it through silence.
+static void edge_glow_follow(edge_glow_t *g, const hearing_t *h, int strength_pct)
 {
-    g->disc = glow_create(parent, glow_disc());
-    g->arc = lv_arc_create(parent);
-    lv_obj_set_size(g->arc, 232, 232);
-    lv_obj_center(g->arc);
-    lv_obj_remove_style(g->arc, NULL, LV_PART_KNOB);
-    lv_obj_set_clickable(g->arc, false);
-    lv_obj_set_style_arc_opa(g->arc, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(g->arc, 4, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_rounded(g->arc, true, LV_PART_INDICATOR);
-    lv_arc_set_bg_angles(g->arc, 0, 360);
-    lv_arc_set_angles(g->arc, 0, 60);
-    lv_obj_set_hidden(g->disc, true);
-    lv_obj_set_hidden(g->arc, true);
-    g->angle = -1;
-    g->opa = 0;
-    g->color = lv_color_hex(0x3fe6ff);
-}
-
-static void edge_glow_update(edge_glow_t *g, const hearing_t *h, int strength_pct)
-{
-    g->color = lv_color_mix(lv_color_hex(hear_kind_color(h->kind)), g->color, h->kind == HEAR_SILENCE ? 0 : 100);
-    const int opa = h->glow * 128 * strength_pct / 100 / 1000;
-    if (opa < 3) {
-        if (g->opa != 0) {
-            lv_obj_set_hidden(g->disc, true);
-            lv_obj_set_hidden(g->arc, true);
-            g->opa = 0;
-        }
-        return;
-    }
-    if (g->opa == 0) {
-        lv_obj_set_hidden(g->disc, false);
-        lv_obj_set_hidden(g->arc, false);
-    }
-    if (h->angle != g->angle) {
-        const lv_point_t p = on_circle(C, C, h->angle, 120);
-        center_at(g->disc, p.x, p.y, GLOW_DISC_SIZE);
-        lv_arc_set_rotation(g->arc, (uint32_t)((h->angle - 120 + 720) % 360));
-        g->angle = h->angle;
-    }
-    glow_set(g->disc, g->color, (lv_opa_t)opa);
-    lv_obj_set_style_arc_color(g->arc, g->color, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_opa(g->arc, (lv_opa_t)LV_MIN(255, opa * 2), LV_PART_INDICATOR);
-    g->opa = opa;
+    lv_color_t color = g->color;
+    if (h->kind != HEAR_SILENCE) color = lv_color_mix(lv_color_hex(hear_kind_color(h->kind)), g->color, 100);
+    edge_glow_set(g, h->angle, h->glow * 128 * strength_pct / 100 / 1000, color);
 }
 
 // ---------- halo ----------
@@ -156,6 +109,7 @@ static void halo_draw_cb(lv_event_t *e)
         d.opa = (lv_opa_t)(64 + s_seg_level[s] * 191 / 1000);
         lv_draw_image(layer, &d, &s_seg_box[s]);
     }
+    edge_glow_draw(&s_halo_glow, layer);
 }
 
 // One segment as an alpha image: a bright outer band and a fainter, wider inner one,
@@ -222,7 +176,7 @@ lv_obj_t *face_halo_create(void)
         make_segment(s, th);
     }
     s_halo_ring = full_canvas(scr, halo_draw_cb);
-    edge_glow_create(&s_halo_glow, scr);
+    edge_glow_init(&s_halo_glow, scr, s_halo_ring);
     s_halo_dot = circle(scr, 6, 0x3fe6ff, LV_OPA_30);
     center_at(s_halo_dot, C, C, 6);
     return scr;
@@ -242,7 +196,7 @@ void face_halo_update(const hearing_t *h, const uint16_t *bands, uint32_t now)
         }
         if (changed) lv_obj_invalidate_area(s_halo_ring, &s_octant_box[o]);
     }
-    edge_glow_update(&s_halo_glow, h, 80);
+    edge_glow_follow(&s_halo_glow, h, 80);
     // The centre breathes slowly.
     const int br = 64 + (lv_trigo_sin((int16_t)((now * 360 / 5655) % 360)) * 51 >> LV_TRIGO_SHIFT);
     lv_obj_set_style_bg_opa(s_halo_dot, (lv_opa_t)br, 0);
