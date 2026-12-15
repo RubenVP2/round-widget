@@ -9,9 +9,14 @@
 #include "ui.h"
 
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "audio.h"
+#include "console.h"
 #include "faces.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "glow.h"
 #include "hearing.h"
 #include "leds.h"
@@ -38,9 +43,21 @@ typedef struct {
     void (*update)(void);
 } face_t;
 
+static const char *const k_face_names[FACE_COUNT] = {
+    "companion", "halo", "eye", "clock", "spectrum", "orbits", "orb",
+};
+
 static face_t s_faces[FACE_COUNT];
 static int s_current;
 static int64_t s_last_input_us;
+
+static SemaphoreHandle_t s_cap_req_mutex;
+static SemaphoreHandle_t s_cap_mutex;
+static SemaphoreHandle_t s_cap_done_sem;
+static bool s_cap_pending;
+static bool s_cap_ok;
+static display_strip_cb_t s_cap_cb;
+static void *s_cap_ctx;
 
 // What every face hears, updated once per frame.
 static hearing_t s_hearing;
@@ -284,10 +301,14 @@ static void companion_update(void)
 
     if (s_pet.mood != last_mood) {
         ESP_LOGI("pet", "%s -> %s", pet_mood_name(last_mood), pet_mood_name(s_pet.mood));
+        console_emit_mood_event(pet_mood_name(last_mood), pet_mood_name(s_pet.mood));
         last_mood = s_pet.mood;
     }
     if (s_pet.act != last_act) {
-        if (s_pet.act != PET_ACT_NONE) ESP_LOGI("pet", "scene: %s", pet_act_name(s_pet.act));
+        if (s_pet.act != PET_ACT_NONE) {
+            ESP_LOGI("pet", "scene: %s", pet_act_name(s_pet.act));
+            console_emit_scene_event(pet_act_name(s_pet.act));
+        }
         last_act = s_pet.act;
     }
 }
@@ -344,26 +365,9 @@ static void show_face(int index)
     lv_screen_load_anim(s_faces[index].screen, LV_SCR_LOAD_ANIM_FADE_IN, 350, 0, false);
 }
 
-static void handle_console(void)
-{
-    const world_request_t req = world_take_request();
-    if (req == WORLD_REQ_NONE) return;
-    if (req == WORLD_REQ_NEXT_FACE) {
-        ui_double_click();
-        return;
-    }
-    if (s_current != 0) show_face(0);
-    switch (req) {
-    case WORLD_REQ_SNEEZE: pet_brain_sneeze(&s_pet); break;
-    case WORLD_REQ_YAWN: pet_brain_yawn(&s_pet); break;
-    case WORLD_REQ_CLOCK: pet_brain_show_time(&s_pet); break;
-    case WORLD_REQ_SLEEP: pet_brain_toggle_sleep(&s_pet); break;
-    default: break;
-    }
-}
-
 static void frame_timer_cb(lv_timer_t *t)
 {
+    (void)t;
     audio_get_frame(&s_frame);
     const hear_input_t in = {
         .level = s_frame.level,
@@ -373,10 +377,10 @@ static void frame_timer_cb(lv_timer_t *t)
     };
     hearing_step(&s_hearing, now_ms(), &in);
     world_get(&s_world);
-    handle_console();
 
     s_faces[s_current].update();
     update_leds();
+    console_on_audio_frame(now_ms(), &s_hearing, &s_frame);
 
     if (s_current != 0 && esp_timer_get_time() - s_last_input_us > HOME_AFTER_MS * 1000LL) {
         show_face(0);
@@ -396,6 +400,164 @@ static void frame_timer_cb(lv_timer_t *t)
         since = now;
     }
 #endif
+
+    display_strip_cb_t cap_cb = NULL;
+    void *cap_ctx = NULL;
+    if (s_cap_mutex && xSemaphoreTake(s_cap_mutex, 0) == pdTRUE) {
+        if (s_cap_pending) {
+            cap_cb = s_cap_cb;
+            cap_ctx = s_cap_ctx;
+        }
+        xSemaphoreGive(s_cap_mutex);
+    }
+    if (cap_cb) {
+        const bool ok = display_capture(cap_cb, cap_ctx);
+        if (xSemaphoreTake(s_cap_mutex, portMAX_DELAY) == pdTRUE) {
+            s_cap_ok = ok;
+            s_cap_pending = false;
+            s_cap_cb = NULL;
+            s_cap_ctx = NULL;
+            xSemaphoreGive(s_cap_mutex);
+        }
+        xSemaphoreGive(s_cap_done_sem);
+    }
+}
+
+int ui_face_count(void)
+{
+    return FACE_COUNT;
+}
+
+const char *ui_face_name(int index)
+{
+    return (index >= 0 && index < FACE_COUNT) ? k_face_names[index] : "?";
+}
+
+int ui_face_find(const char *name_or_index)
+{
+    if (!name_or_index || !*name_or_index) return -1;
+    for (int i = 0; i < FACE_COUNT; i++) {
+        if (strcmp(name_or_index, k_face_names[i]) == 0) return i;
+    }
+    char *end = NULL;
+    const long idx = strtol(name_or_index, &end, 10);
+    if (end != name_or_index && *end == '\0' && idx >= 0 && idx < FACE_COUNT) {
+        return (int)idx;
+    }
+    return -1;
+}
+
+void ui_set_face(int index)
+{
+    if (index < 0 || index >= FACE_COUNT) return;
+    s_last_input_us = esp_timer_get_time();
+    if (index != s_current) {
+        show_face(index);
+        audio_chirp(1800, 2400, 40);
+    }
+}
+
+void ui_prev_face(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    show_face((s_current + FACE_COUNT - 1) % FACE_COUNT);
+    audio_chirp(2400, 1800, 40);
+}
+
+bool ui_play_scene(const char *name)
+{
+    if (!name) return false;
+    enum { SC_SNEEZE, SC_YAWN, SC_CLOCK, SC_SLEEP, SC_WINK } sc;
+    if (strcmp(name, "sneeze") == 0) sc = SC_SNEEZE;
+    else if (strcmp(name, "yawn") == 0) sc = SC_YAWN;
+    else if (strcmp(name, "clock") == 0) sc = SC_CLOCK;
+    else if (strcmp(name, "sleep") == 0) sc = SC_SLEEP;
+    else if (strcmp(name, "wink") == 0) sc = SC_WINK;
+    else return false;
+
+    s_last_input_us = esp_timer_get_time();
+    if (s_current != 0) show_face(0);
+    switch (sc) {
+    case SC_SNEEZE: pet_brain_sneeze(&s_pet); break;
+    case SC_YAWN:   pet_brain_yawn(&s_pet); break;
+    case SC_CLOCK:  pet_brain_show_time(&s_pet); break;
+    case SC_SLEEP:  pet_brain_toggle_sleep(&s_pet); break;
+    case SC_WINK:   pet_brain_wink(&s_pet); break;
+    }
+    return true;
+}
+
+void ui_get_status(ui_status_t *out)
+{
+    if (!out) return;
+    out->face_index = s_current;
+    out->face_name = ui_face_name(s_current);
+    out->mood = pet_mood_name(s_pet.mood);
+    out->act = pet_act_name(s_pet.act);
+    out->level = s_hearing.level;
+    out->avg = s_hearing.avg;
+    out->sound_kind = hear_kind_name(s_hearing.kind);
+    out->centroid = s_hearing.centroid;
+    out->tonal = s_frame.tonal;
+    out->pitch_hz = s_frame.pitch_hz;
+    out->angle = s_hearing.angle;
+    out->glow = s_hearing.glow;
+    memcpy(out->bands, s_frame.bands, sizeof(out->bands));
+    out->heap_free = (uint32_t)esp_get_free_heap_size();
+    out->uptime_ms = now_ms();
+}
+
+void ui_audio_cfg_defaults(ui_audio_cfg_t *cfg)
+{
+    if (!cfg) return;
+    hearing_config_defaults(&cfg->hear);
+    cfg->dance_onsets = 5;
+    cfg->dance_window_ms = 6000;
+    cfg->dance_min_avg = 90;
+}
+
+void ui_get_audio_cfg(ui_audio_cfg_t *out)
+{
+    if (!out) return;
+    hearing_get_config(&s_hearing, &out->hear);
+    pet_brain_get_dance_config(&s_pet, &out->dance_onsets, &out->dance_window_ms, &out->dance_min_avg);
+}
+
+void ui_set_audio_cfg(const ui_audio_cfg_t *cfg)
+{
+    if (!cfg) return;
+    hearing_set_config(&s_hearing, &cfg->hear);
+    pet_brain_set_dance_config(&s_pet, cfg->dance_onsets, cfg->dance_window_ms, cfg->dance_min_avg);
+}
+
+bool ui_request_screenshot(display_strip_cb_t cb, void *ctx, uint32_t timeout_ms)
+{
+    if (!cb || !s_cap_req_mutex || !s_cap_mutex || !s_cap_done_sem) return false;
+    if (xSemaphoreTake(s_cap_req_mutex, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return false;
+
+    xSemaphoreTake(s_cap_done_sem, 0);
+    xSemaphoreTake(s_cap_mutex, portMAX_DELAY);
+    s_cap_cb = cb;
+    s_cap_ctx = ctx;
+    s_cap_ok = false;
+    s_cap_pending = true;
+    xSemaphoreGive(s_cap_mutex);
+
+    bool ok = false;
+    if (xSemaphoreTake(s_cap_done_sem, pdMS_TO_TICKS(timeout_ms)) == pdTRUE) {
+        xSemaphoreTake(s_cap_mutex, portMAX_DELAY);
+        ok = s_cap_ok;
+        xSemaphoreGive(s_cap_mutex);
+    } else {
+        xSemaphoreTake(s_cap_mutex, portMAX_DELAY);
+        s_cap_pending = false;
+        s_cap_cb = NULL;
+        s_cap_ctx = NULL;
+        xSemaphoreGive(s_cap_mutex);
+    }
+
+    xSemaphoreGive(s_cap_req_mutex);
+    return ok;
 }
 
 void ui_click(void)
@@ -455,6 +617,10 @@ void ui_init(void)
     s_faces[4] = (face_t){face_spectrum(), spectrum_update};
     s_faces[5] = (face_t){face_orbits(), orbits_update};
     s_faces[6] = (face_t){face_orb(), orb_update};
+
+    s_cap_req_mutex = xSemaphoreCreateMutex();
+    s_cap_mutex = xSemaphoreCreateMutex();
+    s_cap_done_sem = xSemaphoreCreateBinary();
 
     s_current = 0;
     companion_update();

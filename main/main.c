@@ -1,8 +1,10 @@
 #include "audio.h"
 #include "button.h"
+#include "console.h"
 #include "display.h"
 #include "esp_log.h"
 #include "leds.h"
+#include "nvs_flash.h"
 #include "ui.h"
 #include "world.h"
 
@@ -25,6 +27,13 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "round-widget starting");
 
+    esp_err_t nvs_err = nvs_flash_init();
+    if (nvs_err == ESP_ERR_NVS_NO_FREE_PAGES || nvs_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        nvs_err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(nvs_err);
+
     // First thing: switch the RGB LEDs off (their data line floats until then).
     if (leds_init() != ESP_OK) ESP_LOGE(TAG, "RGB LEDs unavailable");
 
@@ -38,9 +47,15 @@ void app_main(void)
         ui_init();
         display_unlock();
     }
+    ui_audio_cfg_t audio_cfg;
+    console_load_audio_cfg(&audio_cfg);
+    if (display_lock()) {
+        ui_set_audio_cfg(&audio_cfg);
+        display_unlock();
+    }
     if (audio_ok) audio_chime();
 
     ESP_ERROR_CHECK(button_init(on_button));
-    world_init();
+    console_init();
     ESP_LOGI(TAG, "ready: click = pet, double click = next face, hold = purr, hold 2 s = sleep/wake");
 }

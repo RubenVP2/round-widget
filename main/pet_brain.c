@@ -199,6 +199,9 @@ void pet_brain_init(pet_brain_t *b, uint32_t seed, const pet_voice_t *voice)
     b->next_glance = 800;
     b->dance_side = 1;
     b->yawn_slot = -1;
+    b->dance_onsets = DANCE_ONSETS;
+    b->dance_window_ms = DANCE_WINDOW;
+    b->dance_min_avg = DANCE_MIN_AVG;
 }
 
 void pet_brain_click(pet_brain_t *b)
@@ -287,6 +290,31 @@ void pet_brain_show_time(pet_brain_t *b)
     b->digits_at = b->now ? b->now : 1;
 }
 
+void pet_brain_wink(pet_brain_t *b)
+{
+    if (asleep(b) || b->purring) return;
+    set_mood(b, PET_HAPPY, 2200);
+    b->wink_until = b->now + WINK_TIME;
+    b->led_flash_until = b->now + LED_FLASH_TIME;
+    chirp(b, 1500, 2100, 50);
+}
+
+void pet_brain_set_dance_config(pet_brain_t *b, uint16_t onsets, uint16_t window_ms, uint16_t min_avg)
+{
+    if (!b) return;
+    b->dance_onsets = (uint16_t)clampi(onsets, 2, 8);
+    b->dance_window_ms = (uint16_t)clampi(window_ms, 1500, 15000);
+    b->dance_min_avg = (uint16_t)clampi(min_avg, 0, 1000);
+}
+
+void pet_brain_get_dance_config(const pet_brain_t *b, uint16_t *onsets, uint16_t *window_ms, uint16_t *min_avg)
+{
+    if (!b) return;
+    if (onsets) *onsets = b->dance_onsets;
+    if (window_ms) *window_ms = b->dance_window_ms;
+    if (min_avg) *min_avg = b->dance_min_avg;
+}
+
 const pet_pose_t *pet_brain_pose(const pet_brain_t *b)
 {
     return &b->pose;
@@ -344,8 +372,8 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
         // Steady beats: dance.
         // (Only on a beat: the dance stops DANCE_STOP after the last one, which
         // must not be older than that when it starts.)
-        if (calm_mood && h->onset && count_since(h->onsets, 8, now, DANCE_WINDOW) >= DANCE_ONSETS &&
-            avg > DANCE_MIN_AVG) {
+        if (calm_mood && h->onset && count_since(h->onsets, 8, now, b->dance_window_ms) >= b->dance_onsets &&
+            avg > b->dance_min_avg) {
             set_mood(b, PET_DANCE, 0);
             chirp(b, 1200, 1600, 50);
             chirp(b, 1600, 1200, 50);

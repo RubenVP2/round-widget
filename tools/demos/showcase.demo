@@ -1,0 +1,14 @@
+# Declarative showcase demo for round-widget
+0.0s time 18:30:00
+0.0s weather clear
+0.2s screenshot 01_companion_clear.png --round
+0.6s weather rain
+1.2s sneeze
+1.6s screenshot 02_rain_sneeze.png --round
+2.6s weather storm
+3.2s wink
+3.6s screenshot 03_storm_wink.png --round
+4.4s face halo
+5.0s screenshot 04_halo.png --round
+5.5s face companion
+6.0s weather clear

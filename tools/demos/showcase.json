@@ -1,0 +1,14 @@
+{
+  "name": "showcase",
+  "steps": [
+    { "at": 0.0, "cmd": "time 21:45:00" },
+    { "at": 0.0, "cmd": "weather cold" },
+    { "at": 0.4, "screenshot": "01_cold_night.png", "round": true },
+    { "at": 1.0, "cmd": "yawn" },
+    { "at": 1.6, "screenshot": "02_yawn.png", "round": true },
+    { "at": 2.8, "cmd": "led #3fe6ff" },
+    { "at": 3.0, "cmd": "sfx chirp 900 1800 120" },
+    { "at": 3.5, "cmd": "led auto" },
+    { "at": 3.6, "cmd": "weather clear" }
+  ]
+}
