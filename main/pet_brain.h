@@ -120,6 +120,11 @@ typedef struct {
     // bounce spring, x16 fixed point
     int32_t bounce_y, bounce_v;
 
+    // dance config
+    uint16_t dance_onsets;
+    uint16_t dance_window_ms;
+    uint16_t dance_min_avg;
+
     pet_pose_t pose;
 } pet_brain_t;
 
@@ -142,6 +147,10 @@ bool pet_brain_toggle_sleep(pet_brain_t *b);
 void pet_brain_sneeze(pet_brain_t *b);
 void pet_brain_yawn(pet_brain_t *b);
 void pet_brain_show_time(pet_brain_t *b);
+void pet_brain_wink(pet_brain_t *b);
+
+void pet_brain_set_dance_config(pet_brain_t *b, uint16_t onsets, uint16_t window_ms, uint16_t min_avg);
+void pet_brain_get_dance_config(const pet_brain_t *b, uint16_t *onsets, uint16_t *window_ms, uint16_t *min_avg);
 
 const pet_pose_t *pet_brain_pose(const pet_brain_t *b);
 const char *pet_mood_name(pet_mood_t mood);

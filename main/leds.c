@@ -12,6 +12,9 @@ static const char *TAG = "leds";
 
 static led_strip_handle_t s_strip;
 static uint32_t s_shown = 0xffffffff;
+static bool s_override;
+static uint32_t s_override_rgb;
+static uint32_t s_auto_rgb;
 
 esp_err_t leds_init(void)
 {
@@ -46,6 +49,8 @@ static void show(uint32_t rgb)
 
 void leds_set(uint32_t rgb)
 {
+    s_auto_rgb = rgb;
+    if (s_override) return;
 #if CONFIG_WIDGET_LED_MOOD
     const uint32_t k = CONFIG_WIDGET_LED_BRIGHTNESS;
     const uint32_t r = ((rgb >> 16) & 0xff) * k / 255;
@@ -56,4 +61,22 @@ void leds_set(uint32_t rgb)
     (void)rgb;
     show(0);
 #endif
+}
+
+void leds_set_override(bool enabled, uint32_t rgb)
+{
+    s_override = enabled;
+    s_override_rgb = rgb & 0xffffffu;
+    if (enabled) {
+        show(s_override_rgb);
+    } else {
+        s_shown = 0xffffffff;
+        leds_set(s_auto_rgb);
+    }
+}
+
+void leds_get_state(bool *override_on, uint32_t *rgb)
+{
+    if (override_on) *override_on = s_override;
+    if (rgb) *rgb = s_override ? s_override_rgb : (s_shown == 0xffffffff ? 0 : s_shown);
 }

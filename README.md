@@ -51,7 +51,11 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   | hold         | the companion purrs; a gauge fills on the edge                |
   | hold 2 s     | gauge full: companion goes to sleep / wakes up                |
 - [x] USB serial console (`idf.py monitor`, then type `help`): `time 21:30`, `weather rain|cold|hot|storm|clear`,
-  `net up|down|none`, and `sneeze`, `yawn`, `clock`, `sleep` to play a scene
+  `net up|down|none`, `sneeze`, `yawn`, `clock`, `sleep`, `wink`, `face`, `btn`, `audio`, `led`, `sfx`, `screen`.
+  See [docs/protocol.md](docs/protocol.md).
+- [x] Local host tool ([tools/rw.py](tools/rw.py)): CLI (`--json` for automation/agents) + localhost web dashboard (`rw.py ui`)
+  with auto port detection, `build`/`flash`/`monitor`, live 24-band audio & NVS threshold tuning, strip-based screen capture to PNG,
+  LED/SFX testing, and declarative scripted demos (`tools/demos/`).
 - [ ] Homemade Wi-Fi setup hotspot (credentials stay on the device)
 - [ ] Clock (NTP) and weather ([Open-Meteo](https://open-meteo.com), no API key)
 
@@ -74,6 +78,16 @@ Requires [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) v5.5.
 idf.py set-target esp32c3
 idf.py build
 idf.py -p COMx flash monitor
+```
+
+Or use the local host tool (uses ESP-IDF's Python + `pyserial`, auto-detects the ESP32-C3 USB port):
+
+```sh
+python tools/rw.py dev                  # build, flash and monitor in one command
+python tools/rw.py ui                   # start local web UI (screen, 24-band audio, NVS tuning)
+python tools/rw.py status --json        # machine-readable status
+python tools/rw.py screenshot -o snap.png --round
+python tools/rw.py demo run tools/demos/showcase.demo --out run.jsonl
 ```
 
 **Back up the factory firmware first** if you may want it back:

@@ -10,12 +10,30 @@
 
 static const char *TAG = "display";
 
+static lv_display_t *s_disp;
+static lv_display_flush_cb_t s_orig_flush_cb;
+static display_strip_cb_t s_capture_cb;
+static void *s_capture_ctx;
+static bool s_capture_aborted;
+
 // Partial draw buffer: 24 lines, double buffered (~23 KB of RAM in total).
 #define DRAW_BUF_LINES 24
 
 // Extra gamma-ish registers the factory firmware sends after init.
 static const uint8_t k_cmd62[] = {0x18, 0x0D, 0x71, 0xED, 0x70, 0x70, 0x18, 0x0F, 0x71, 0xEF, 0x70, 0x70};
 static const uint8_t k_cmd63[] = {0x18, 0x11, 0x71, 0xF1, 0x70, 0x70, 0x18, 0x13, 0x71, 0xF3, 0x70, 0x70};
+
+static void capture_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
+{
+    if (s_capture_cb && !s_capture_aborted) {
+        const int w = area->x2 - area->x1 + 1;
+        const int h = area->y2 - area->y1 + 1;
+        if (!s_capture_cb(area->x1, area->y1, w, h, (const uint16_t *)px_map, s_capture_ctx)) {
+            s_capture_aborted = true;
+        }
+    }
+    s_orig_flush_cb(disp, area, px_map);
+}
 
 esp_err_t display_init(void)
 {
@@ -81,10 +99,12 @@ esp_err_t display_init(void)
             .swap_bytes = true,
         },
     };
-    if (lvgl_port_add_disp(&disp_cfg) == NULL) {
+    s_disp = lvgl_port_add_disp(&disp_cfg);
+    if (s_disp == NULL) {
         ESP_LOGE(TAG, "lvgl display");
         return ESP_FAIL;
     }
+    s_orig_flush_cb = lv_display_get_flush_cb(s_disp);
 
     ESP_LOGI(TAG, "GC9A01 %dx%d ready", BOARD_LCD_WIDTH, BOARD_LCD_HEIGHT);
     return ESP_OK;
@@ -98,4 +118,24 @@ bool display_lock(void)
 void display_unlock(void)
 {
     lvgl_port_unlock();
+}
+
+bool display_capture(display_strip_cb_t cb, void *ctx)
+{
+    if (!s_disp || !s_orig_flush_cb || !cb) return false;
+    lv_obj_t *scr = lv_screen_active();
+    if (!scr) return false;
+
+    s_capture_cb = cb;
+    s_capture_ctx = ctx;
+    s_capture_aborted = false;
+
+    lv_display_set_flush_cb(s_disp, capture_flush_cb);
+    lv_obj_invalidate(scr);
+    lv_refr_now(s_disp);
+    lv_display_set_flush_cb(s_disp, s_orig_flush_cb);
+
+    s_capture_cb = NULL;
+    s_capture_ctx = NULL;
+    return !s_capture_aborted;
 }

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>round-widget local console</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #131823;
+    --panel-2: #1a2130;
+    --border: #252f44;
+    --text: #e6ecf5;
+    --muted: #8b98b2;
+    --cyan: #3fe6ff;
+    --pink: #ff5fa2;
+    --gold: #ffd23f;
+    --ok: #3ddc97;
+    --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.err { background: var(--err); }
+  .meta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); }
+  .pill {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--text);
+  }
+  main {
+    display: grid;
+    grid-template-columns: 310px 1fr 380px;
+    gap: 14px;
+    padding: 14px;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1120px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  h2 {
+    margin: 0 0 10px 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bezel {
+    width: 256px;
+    height: 256px;
+    margin: 6px auto 12px auto;
+    border-radius: 50%;
+    padding: 8px;
+    background: radial-gradient(circle at 30% 30%, #263044, #0a0d13);
+    border: 2px solid #2d384f;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .screen-wrap {
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  #screenImg {
+    width: 240px;
+    height: 240px;
+    display: block;
+    image-rendering: pixelated;
+  }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  button, select, input[type="text"], input[type="time"], input[type="number"] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  button { cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: #143647; border-color: #266b85; color: var(--cyan); font-weight: 600; }
+  button.active { background: #183d4f; border-color: var(--cyan); color: var(--cyan); }
+  button.danger { background: #3b1922; border-color: #7c2d3b; color: #ff9aa8; }
+  .btn-hold { user-select: none; touch-action: none; }
+  label { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+  canvas#bandsCanvas {
+    width: 100%;
+    height: 150px;
+    background: #080b10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: block;
+  }
+  .aud-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
+  }
+  .stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .stat .v { font-size: 13px; font-weight: 600; color: var(--text); }
+  .cfg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    margin-top: 8px;
+  }
+  .cfg-group {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    margin-top: 8px;
+  }
+  .cfg-group-title { font-size: 11px; color: var(--cyan); margin-bottom: 6px; font-weight: 600; }
+  .slider-item { display: flex; flex-direction: column; gap: 2px; }
+  .slider-item .top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .slider-item input[type="range"] { width: 100%; accent-color: var(--cyan); }
+  #logBox {
+    height: 360px;
+    overflow-y: auto;
+    background: #07090e;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .log-line { margin-bottom: 2px; }
+  .log-evt { color: var(--gold); }
+  .log-ok { color: var(--ok); }
+  .log-err { color: var(--err); }
+  .log-raw { color: #a7b4cc; }
+  .grow { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span id="connDot" class="dot"></span>
+    <span>round-widget</span>
+    <span id="portBadge" class="pill">connecting…</span>
+  </div>
+  <div class="meta-row">
+    <span class="pill">Mood: <strong id="stMood">-</strong></span>
+    <span class="pill">Face: <strong id="stFace">-</strong></span>
+    <span class="pill">Heap: <strong id="stHeap">-</strong></span>
+    <button onclick="refreshStatus()">Refresh</button>
+    <button class="danger" onclick="shutdownServer()">Stop Server</button>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>
+        <span>Display (240×240)</span>
+        <span id="scrMeta" style="font-weight:400;font-size:11px;"></span>
+      </h2>
+      <div class="bezel">
+        <div class="screen-wrap">
+          <img id="screenImg" alt="Device screen capture">
+        </div>
+      </div>
+      <div class="row" style="justify-content:center;">
+        <button class="primary" onclick="captureScreen()">Capture</button>
+        <label><input type="checkbox" id="autoScrChk" onchange="toggleAutoScreen()"> Auto (1.5s)</label>
+        <label><input type="checkbox" id="roundMaskChk" checked> Round PNG</label>
+        <a id="downloadPng" download="round-widget.png" href="#" style="color:var(--cyan);font-size:12px;">Download</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Button &amp; Faces</h2>
+      <div class="row">
+        <button onclick="sendCmd('btn click')">Click</button>
+        <button onclick="sendCmd('btn double')">Double Click</button>
+        <button id="holdBtn" class="btn-hold primary">Hold (Purr)</button>
+        <button onclick="sendCmd('btn long')">Long Press</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button onclick="sendCmd('face 0')">companion</button>
+        <button onclick="sendCmd('face 1')">halo</button>
+        <button onclick="sendCmd('face 2')">eye</button>
+        <button onclick="sendCmd('face 3')">clock</button>
+        <button onclick="sendCmd('face 4')">spectrum</button>
+        <button onclick="sendCmd('face 5')">orbits</button>
+        <button onclick="sendCmd('face 6')">orb</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Scenes &amp; World</h2>
+      <div class="row">
+        <button onclick="sendCmd('scene sneeze')">Sneeze</button>
+        <button onclick="sendCmd('scene yawn')">Yawn</button>
+        <button onclick="sendCmd('scene clock')">Clock</button>
+        <button onclick="sendCmd('scene sleep')">Sleep</button>
+        <button onclick="sendCmd('scene wink')">Wink</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <input type="time" id="timeInput" step="1" value="12:00:00">
+        <button onclick="setTimeFromInput()">Set Time</button>
+        <button onclick="syncPcTime()">Sync PC</button>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('weather clear')">clear</button>
+        <button onclick="sendCmd('weather rain')">rain</button>
+        <button onclick="sendCmd('weather cold')">cold</button>
+        <button onclick="sendCmd('weather hot')">hot</button>
+        <button onclick="sendCmd('weather storm')">storm</button>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('net none')">net none</button>
+        <button onclick="sendCmd('net up')">net up</button>
+        <button onclick="sendCmd('net down')">net down</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>
+        <span>Live Hearing &amp; 24 Bands</span>
+        <span class="row">
+          <button id="streamBtn" class="primary" onclick="toggleAudioStream()">Stream: OFF</button>
+          <button onclick="snapAudio()">Snap</button>
+        </span>
+      </h2>
+      <canvas id="bandsCanvas" width="600" height="160"></canvas>
+      <div class="aud-stats">
+        <div class="stat"><div class="k">Class</div><div class="v" id="audCls">-</div></div>
+        <div class="stat"><div class="k">Level / Avg</div><div class="v" id="audLvl">0 / 0</div></div>
+        <div class="stat"><div class="k">Pitch / Tonal</div><div class="v" id="audPitch">0 Hz</div></div>
+        <div class="stat"><div class="k">Centroid / Glow</div><div class="v" id="audCent">0 / 0</div></div>
+      </div>
+
+      <h2>
+        <span>Detection Thresholds (Live + NVS)</span>
+        <span class="row">
+          <button onclick="loadAudioCfg()">Reload</button>
+          <button class="primary" onclick="saveAudioCfg()">Save NVS</button>
+          <button class="danger" onclick="resetAudioCfg()">Reset</button>
+        </span>
+      </h2>
+      <div id="cfgContainer"></div>
+    </section>
+
+    <section>
+      <h2>LEDs &amp; Speaker Test</h2>
+      <div class="row">
+        <input type="color" id="ledColor" value="#3fe6ff">
+        <button class="primary" onclick="applyLedColor()">Set LED</button>
+        <button onclick="sendCmd('led auto')">Auto</button>
+        <button onclick="sendCmd('led off')">Off</button>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('sfx chirp 900 1800 120')">Chirp</button>
+        <button onclick="sendCmd('sfx vibrato 720 330 780')">Vibrato</button>
+        <button onclick="sendCmd('sfx noise 2600 150')">Noise</button>
+        <button onclick="sendCmd('sfx purr 600')">Purr 600ms</button>
+        <button onclick="sendCmd('sfx beep 1047 120')">Beep</button>
+        <button onclick="sendCmd('sfx chime')">Chime</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section style="display:flex;flex-direction:column;height:100%;">
+      <h2>
+        <span>Console &amp; Events</span>
+        <span class="row">
+          <select id="logFilter">
+            <option value="all">All</option>
+            <option value="evt">Events</option>
+            <option value="log">Firmware Logs</option>
+            <option value="cmd">Commands</option>
+          </select>
+          <button onclick="clearLogs()">Clear</button>
+        </span>
+      </h2>
+      <div id="logBox" class="grow"></div>
+      <form class="row" style="margin-top:10px;" onsubmit="submitRawCmd(event)">
+        <input type="text" id="rawCmd" class="grow" placeholder="Type console command (e.g. status, weather storm, face 2)">
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script>
+const CFG_GROUPS = [
+  {
+    title: "General & Onset / Knock",
+    items: [
+      { key: "quiet", label: "Quiet floor", min: 0, max: 400, step: 5 },
+      { key: "onset_level", label: "Onset level", min: 50, max: 900, step: 10 },
+      { key: "onset_jump", label: "Onset jump", min: 50, max: 700, step: 10 },
+      { key: "onset_gap_ms", label: "Onset gap (ms)", min: 50, max: 1000, step: 10 },
+      { key: "knock_bands", label: "Knock lit bands", min: 2, max: 24, step: 1 },
+      { key: "knock_band_min", label: "Knock band min", min: 50, max: 800, step: 10 }
+    ]
+  },
+  {
+    title: "Whistle",
+    items: [
+      { key: "whistle_tonal", label: "Tonal min", min: 150, max: 950, step: 10 },
+      { key: "whistle_level", label: "Whistle level", min: 30, max: 700, step: 10 },
+      { key: "whistle_lo_hz", label: "Min Hz", min: 200, max: 2500, step: 50 },
+      { key: "whistle_hi_hz", label: "Max Hz", min: 1500, max: 7000, step: 100 }
+    ]
+  },
+  {
+    title: "Voice",
+    items: [
+      { key: "voice_mod_pct", label: "Modulation %", min: 5, max: 120, step: 1 },
+      { key: "voice_cent_lo", label: "Centroid low", min: 0, max: 600, step: 10 },
+      { key: "voice_cent_hi", label: "Centroid high", min: 200, max: 1000, step: 10 }
+    ]
+  },
+  {
+    title: "Beats & Dance",
+    items: [
+      { key: "beat_min", label: "Beat min count", min: 2, max: 8, step: 1 },
+      { key: "beat_window_ms", label: "Beat window (ms)", min: 1500, max: 9000, step: 100 },
+      { key: "dance_onsets", label: "Dance onsets", min: 2, max: 8, step: 1 },
+      { key: "dance_window_ms", label: "Dance window (ms)", min: 2000, max: 12000, step: 200 },
+      { key: "dance_min_avg", label: "Dance min avg", min: 0, max: 500, step: 10 }
+    ]
+  }
+];
+
+let streamingAudio = false;
+let autoScrTimer = null;
+let cfgApplyTimer = null;
+let pendingCfg = {};
+const logLines = [];
+
+function appendLog(kind, text) {
+  logLines.push({ kind, text, ts: new Date().toLocaleTimeString() });
+  if (logLines.length > 400) logLines.shift();
+  renderLogs();
+}
+
+function renderLogs() {
+  const filter = document.getElementById("logFilter").value;
+  const box = document.getElementById("logBox");
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  box.innerHTML = "";
+  for (const item of logLines) {
+    if (filter !== "all" && item.kind !== filter) continue;
+    const div = document.createElement("div");
+    div.className = "log-line " + (item.kind === "evt" ? "log-evt" : item.kind === "err" ? "log-err" : item.kind === "cmd" ? "log-ok" : "log-raw");
+    div.textContent = `[${item.ts}] ${item.text}`;
+    box.appendChild(div);
+  }
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+document.getElementById("logFilter").addEventListener("change", renderLogs);
+
+function clearLogs() {
+  logLines.length = 0;
+  renderLogs();
+}
+
+async function apiJson(url, opts) {
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data.data;
+}
+
+async function sendCmd(cmd) {
+  try {
+    const data = await apiJson("/api/cmd", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd })
+    });
+    appendLog("cmd", `> ${cmd} => ${JSON.stringify(data)}`);
+    if (cmd.startsWith("face") || cmd.startsWith("btn") || cmd.startsWith("scene")) {
+      refreshStatus();
+    }
+    return data;
+  } catch (err) {
+    appendLog("err", `! ${cmd}: ${err.message}`);
+    return null;
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const hRes = await fetch("/api/health").then(r => r.json());
+    document.getElementById("portBadge").textContent = hRes.released ? "released (flashing)" : hRes.port;
+    const dot = document.getElementById("connDot");
+    dot.className = "dot " + (hRes.connected ? "ok" : "err");
+    if (!hRes.connected) return;
+    const st = await apiJson("/api/status");
+    document.getElementById("stMood").textContent = st.mood + (st.act && st.act !== "-" ? ` (${st.act})` : "");
+    document.getElementById("stFace").textContent = `${st.face_index}:${st.face}`;
+    document.getElementById("stHeap").textContent = `${Math.round((st.heap || 0) / 1024)} KB`;
+  } catch (err) {
+    document.getElementById("connDot").className = "dot err";
+  }
+}
+
+async function captureScreen() {
+  const round = document.getElementById("roundMaskChk").checked ? "1" : "0";
+  const url = `/api/screen.png?round=${round}&t=${Date.now()}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const meta = res.headers.get("X-Screen-Meta");
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const img = document.getElementById("screenImg");
+    if (img.dataset.objUrl) URL.revokeObjectURL(img.dataset.objUrl);
+    img.dataset.objUrl = objUrl;
+    img.src = objUrl;
+    const dl = document.getElementById("downloadPng");
+    dl.href = objUrl;
+    if (meta) {
+      const m = JSON.parse(meta);
+      document.getElementById("scrMeta").textContent = `${m.strips || "?"} strips · ${m.ms || "?"} ms`;
+    }
+  } catch (err) {
+    appendLog("err", `! screen: ${err.message}`);
+  }
+}
+
+function toggleAutoScreen() {
+  const on = document.getElementById("autoScrChk").checked;
+  if (autoScrTimer) { clearInterval(autoScrTimer); autoScrTimer = null; }
+  if (on) {
+    captureScreen();
+    autoScrTimer = setInterval(captureScreen, 1500);
+  }
+}
+
+function drawBands(aud) {
+  const canvas = document.getElementById("bandsCanvas");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = "#080b10";
+  ctx.fillRect(0, 0, w, h);
+
+  const bands = aud.bands || aud.b || [];
+  const n = bands.length || 24;
+  const pad = 10;
+  const gap = 4;
+  const bw = (w - pad * 2 - gap * (n - 1)) / n;
+  for (let i = 0; i < n; i++) {
+    const val = Math.max(0, Math.min(1000, bands[i] || 0));
+    const bh = (val / 1000) * (h - 24);
+    const hue = 190 + i * 5;
+    ctx.fillStyle = `hsl(${hue}, 85%, ${45 + (val / 1000) * 25}%)`;
+    const x = pad + i * (bw + gap);
+    ctx.fillRect(x, h - 10 - bh, bw, bh);
+  }
+
+  document.getElementById("audCls").textContent = aud.cls || aud.kind || "-";
+  document.getElementById("audLvl").textContent = `${aud.lvl ?? aud.level ?? 0} / ${aud.avg ?? 0}`;
+  document.getElementById("audPitch").textContent = `${aud.pitch ?? aud.pitch_hz ?? 0} Hz (${aud.ton ?? aud.tonal ?? 0})`;
+  document.getElementById("audCent").textContent = `${aud.cent ?? aud.centroid ?? 0} / ${aud.ang ?? aud.angle ?? 0}°`;
+}
+
+async function snapAudio() {
+  const data = await sendCmd("audio snap");
+  if (data) drawBands(data);
+}
+
+async function toggleAudioStream() {
+  streamingAudio = !streamingAudio;
+  const btn = document.getElementById("streamBtn");
+  btn.textContent = streamingAudio ? "Stream: ON (10 Hz)" : "Stream: OFF";
+  btn.className = streamingAudio ? "active" : "primary";
+  await sendCmd(streamingAudio ? "audio stream on 10" : "audio stream off");
+}
+
+function buildCfgUi() {
+  const root = document.getElementById("cfgContainer");
+  root.innerHTML = "";
+  for (const grp of CFG_GROUPS) {
+    const wrap = document.createElement("div");
+    wrap.className = "cfg-group";
+    const title = document.createElement("div");
+    title.className = "cfg-group-title";
+    title.textContent = grp.title;
+    wrap.appendChild(title);
+
+    const grid = document.createElement("div");
+    grid.className = "cfg-grid";
+    for (const item of grp.items) {
+      const box = document.createElement("div");
+      box.className = "slider-item";
+      box.innerHTML = `<div class="top"><span>${item.label}</span><strong id="val_${item.key}">-</strong></div>
+        <input type="range" id="rng_${item.key}" min="${item.min}" max="${item.max}" step="${item.step}">`;
+      const rng = box.querySelector("input");
+      rng.addEventListener("input", () => {
+        document.getElementById("val_" + item.key).textContent = rng.value;
+        pendingCfg[item.key] = Number(rng.value);
+        clearTimeout(cfgApplyTimer);
+        cfgApplyTimer = setTimeout(flushAudioCfg, 120);
+      });
+      grid.appendChild(box);
+    }
+    wrap.appendChild(grid);
+    root.appendChild(wrap);
+  }
+}
+
+function applyCfgValues(cfg) {
+  for (const [k, v] of Object.entries(cfg)) {
+    const rng = document.getElementById("rng_" + k);
+    const val = document.getElementById("val_" + k);
+    if (rng) rng.value = v;
+    if (val) val.textContent = v;
+  }
+}
+
+async function loadAudioCfg() {
+  try {
+    const cfg = await apiJson("/api/audio/cfg");
+    applyCfgValues(cfg);
+  } catch (err) {
+    appendLog("err", `! audio cfg get: ${err.message}`);
+  }
+}
+
+async function flushAudioCfg() {
+  const batch = { ...pendingCfg };
+  pendingCfg = {};
+  if (Object.keys(batch).length === 0) return;
+  try {
+    const cfg = await apiJson("/api/audio/cfg", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set", values: batch })
+    });
+    applyCfgValues(cfg);
+  } catch (err) {
+    appendLog("err", `! audio cfg set: ${err.message}`);
+  }
+}
+
+async function saveAudioCfg() {
+  try {
+    await apiJson("/api/audio/cfg", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save" })
+    });
+    appendLog("cmd", "Audio config saved to NVS");
+  } catch (err) {
+    appendLog("err", `! audio cfg save: ${err.message}`);
+  }
+}
+
+async function resetAudioCfg() {
+  try {
+    const cfg = await apiJson("/api/audio/cfg", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset" })
+    });
+    applyCfgValues(cfg);
+    appendLog("cmd", "Audio config reset to defaults");
+  } catch (err) {
+    appendLog("err", `! audio cfg reset: ${err.message}`);
+  }
+}
+
+function setTimeFromInput() {
+  const val = document.getElementById("timeInput").value || "12:00:00";
+  sendCmd("time " + (val.length === 5 ? val + ":00" : val));
+}
+
+function syncPcTime() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  const t = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  document.getElementById("timeInput").value = t;
+  sendCmd("time " + t);
+}
+
+function applyLedColor() {
+  sendCmd("led " + document.getElementById("ledColor").value);
+}
+
+function submitRawCmd(ev) {
+  ev.preventDefault();
+  const inp = document.getElementById("rawCmd");
+  const cmd = inp.value.trim();
+  if (!cmd) return;
+  inp.value = "";
+  sendCmd(cmd);
+}
+
+async function shutdownServer() {
+  try {
+    await fetch("/api/shutdown", { method: "POST" });
+    document.getElementById("connDot").className = "dot err";
+    document.getElementById("portBadge").textContent = "stopped";
+    appendLog("cmd", "Server stopped.");
+  } catch (_) {}
+}
+
+function setupHoldButton() {
+  const btn = document.getElementById("holdBtn");
+  let holding = false;
+  btn.addEventListener("pointerdown", () => {
+    if (holding) return;
+    holding = true;
+    btn.classList.add("active");
+    sendCmd("btn hold_start");
+  });
+  const endHold = () => {
+    if (!holding) return;
+    holding = false;
+    btn.classList.remove("active");
+    sendCmd("btn hold_end");
+  };
+  btn.addEventListener("pointerup", endHold);
+  btn.addEventListener("pointercancel", endHold);
+  btn.addEventListener("pointerleave", endHold);
+}
+
+function connectEvents() {
+  const es = new EventSource("/api/events");
+  es.addEventListener("aud", ev => {
+    const msg = JSON.parse(ev.data);
+    drawBands(msg.data || {});
+  });
+  es.addEventListener("evt", ev => {
+    const msg = JSON.parse(ev.data);
+    appendLog("evt", `EVT ${JSON.stringify(msg.data)}`);
+    refreshStatus();
+  });
+  es.addEventListener("log", ev => {
+    const msg = JSON.parse(ev.data);
+    appendLog("log", msg.text || msg.raw || "");
+  });
+}
+
+buildCfgUi();
+setupHoldButton();
+connectEvents();
+refreshStatus();
+loadAudioCfg();
+captureScreen();
+</script>
+</body>
+</html>

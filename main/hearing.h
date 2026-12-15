@@ -27,6 +27,24 @@ typedef struct {
 } hear_input_t;
 
 typedef struct {
+    uint16_t quiet;           // default 70   (0..1000)
+    uint16_t onset_level;     // default 250  (0..1000)
+    uint16_t onset_jump;      // default 200  (0..1000)
+    uint16_t onset_gap_ms;    // default 180  (50..2000)
+    uint16_t knock_bands;     // default 12   (1..24)
+    uint16_t knock_band_min;  // default 250  (0..1000)
+    uint16_t whistle_tonal;   // default 550  (100..1000)
+    uint16_t whistle_level;   // default 150  (0..1000)
+    uint16_t whistle_lo_hz;   // default 400  (100..6000)
+    uint16_t whistle_hi_hz;   // default 4500 (200..7500)
+    uint16_t voice_mod_pct;   // default 32   (5..200)
+    uint16_t voice_cent_lo;   // default 120  (0..1000)
+    uint16_t voice_cent_hi;   // default 620  (0..1000)
+    uint16_t beat_window_ms;  // default 4200 (1000..10000)
+    uint16_t beat_min;        // default 5    (2..8)
+} hear_config_t;
+
+typedef struct {
     // ----- results, valid after hearing_step -----
     int level;           // this frame
     int prev_level;      // previous frame
@@ -38,6 +56,9 @@ typedef struct {
     int pitch;           // 0 (low) .. 1000 (high), follows the whistle
     int angle;           // where the glow sits: degrees, 0 = top, clockwise
     int glow;            // 0..1000
+
+    // ----- config -----
+    hear_config_t cfg;
 
     // ----- state -----
     uint32_t now, last_onset, knock_until;
@@ -54,6 +75,10 @@ typedef struct {
 } hearing_t;
 
 void hearing_init(hearing_t *h, uint32_t seed);
+
+void hearing_config_defaults(hear_config_t *cfg);
+void hearing_set_config(hearing_t *h, const hear_config_t *cfg);
+void hearing_get_config(const hearing_t *h, hear_config_t *out);
 
 // Advance one frame (25 fps).
 void hearing_step(hearing_t *h, uint32_t now_ms, const hear_input_t *in);

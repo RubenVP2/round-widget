@@ -59,9 +59,72 @@ uint32_t hear_kind_color(hear_kind_t kind)
     return (unsigned)kind < sizeof(colors) / sizeof(colors[0]) ? colors[kind] : colors[0];
 }
 
+void hearing_config_defaults(hear_config_t *cfg)
+{
+    if (!cfg) return;
+    *cfg = (hear_config_t){
+        .quiet = QUIET,
+        .onset_level = ONSET_LEVEL,
+        .onset_jump = ONSET_JUMP,
+        .onset_gap_ms = ONSET_GAP,
+        .knock_bands = KNOCK_BANDS,
+        .knock_band_min = KNOCK_BAND_MIN,
+        .whistle_tonal = TONAL_MIN,
+        .whistle_level = WHISTLE_LEVEL,
+        .whistle_lo_hz = WHISTLE_LO_HZ,
+        .whistle_hi_hz = WHISTLE_HI_HZ,
+        .voice_mod_pct = VOICE_MOD_PCT,
+        .voice_cent_lo = VOICE_CENT_LO,
+        .voice_cent_hi = VOICE_CENT_HI,
+        .beat_window_ms = BEAT_WINDOW,
+        .beat_min = BEAT_MIN,
+    };
+}
+
+void hearing_set_config(hearing_t *h, const hear_config_t *cfg)
+{
+    if (!h || !cfg) return;
+    hear_config_t c = *cfg;
+    c.quiet = (uint16_t)clampi(c.quiet, 0, 1000);
+    c.onset_level = (uint16_t)clampi(c.onset_level, 0, 1000);
+    c.onset_jump = (uint16_t)clampi(c.onset_jump, 0, 1000);
+    c.onset_gap_ms = (uint16_t)clampi(c.onset_gap_ms, 50, 2000);
+    c.knock_bands = (uint16_t)clampi(c.knock_bands, 1, HEAR_BANDS);
+    c.knock_band_min = (uint16_t)clampi(c.knock_band_min, 0, 1000);
+    c.whistle_tonal = (uint16_t)clampi(c.whistle_tonal, 100, 1000);
+    c.whistle_level = (uint16_t)clampi(c.whistle_level, 0, 1000);
+    c.whistle_lo_hz = (uint16_t)clampi(c.whistle_lo_hz, 100, 6000);
+    c.whistle_hi_hz = (uint16_t)clampi(c.whistle_hi_hz, 200, 7500);
+    if (c.whistle_hi_hz < c.whistle_lo_hz + 100) {
+        c.whistle_hi_hz = (uint16_t)clampi(c.whistle_lo_hz + 100, 200, 7500);
+        if (c.whistle_lo_hz > c.whistle_hi_hz - 100) {
+            c.whistle_lo_hz = (uint16_t)(c.whistle_hi_hz - 100);
+        }
+    }
+    c.voice_mod_pct = (uint16_t)clampi(c.voice_mod_pct, 5, 200);
+    c.voice_cent_lo = (uint16_t)clampi(c.voice_cent_lo, 0, 1000);
+    c.voice_cent_hi = (uint16_t)clampi(c.voice_cent_hi, 0, 1000);
+    if (c.voice_cent_hi < c.voice_cent_lo + 20) {
+        c.voice_cent_hi = (uint16_t)clampi(c.voice_cent_lo + 20, 20, 1000);
+        if (c.voice_cent_lo > c.voice_cent_hi - 20) {
+            c.voice_cent_lo = (uint16_t)(c.voice_cent_hi - 20);
+        }
+    }
+    c.beat_window_ms = (uint16_t)clampi(c.beat_window_ms, 1000, 10000);
+    c.beat_min = (uint16_t)clampi(c.beat_min, 2, 8);
+    h->cfg = c;
+}
+
+void hearing_get_config(const hearing_t *h, hear_config_t *out)
+{
+    if (!h || !out) return;
+    *out = h->cfg;
+}
+
 void hearing_init(hearing_t *h, uint32_t seed)
 {
     *h = (hearing_t){0};
+    hearing_config_defaults(&h->cfg);
     h->rng = seed ? seed : 0x9e3779b9u;
     h->side = 1;
     h->angle = 180;
@@ -83,9 +146,9 @@ static bool regular_beats(const hearing_t *h)
     int n = 0;
     for (int i = 0; i < 8; i++) {
         const uint32_t s = h->onsets[(h->onset_idx + i) % 8];   // oldest first
-        if (s != 0 && h->now - s <= BEAT_WINDOW) t[n++] = s;
+        if (s != 0 && h->now - s <= h->cfg.beat_window_ms) t[n++] = s;
     }
-    if (n < BEAT_MIN) return false;
+    if (n < h->cfg.beat_min) return false;
     int64_t sum = 0;
     for (int i = 1; i < n; i++) sum += t[i] - t[i - 1];
     const int64_t mean = sum / (n - 1);
@@ -100,6 +163,7 @@ static bool regular_beats(const hearing_t *h)
 
 void hearing_step(hearing_t *h, uint32_t now, const hear_input_t *in)
 {
+    const hear_config_t *cfg = &h->cfg;
     h->now = now;
     h->prev_level = h->level;
     const int level = in->level;
@@ -110,14 +174,14 @@ void hearing_step(hearing_t *h, uint32_t now, const hear_input_t *in)
     h->avg_x16 += (level * 16 - h->avg_x16) / 25;   // ~1 s at 25 fps
     h->onset = false;
     h->knock = false;
-    if (level > ONSET_LEVEL && level - h->avg > ONSET_JUMP && now - h->last_onset > ONSET_GAP) {
+    if (level > cfg->onset_level && level - h->avg > cfg->onset_jump && now - h->last_onset > cfg->onset_gap_ms) {
         h->onset = true;
         h->last_onset = now;
         h->onsets[h->onset_idx++ % 8] = now;
         h->onset_idx %= 8;
         int lit = 0;
-        for (int b = 0; b < HEAR_BANDS; b++) lit += in->bands[b] >= KNOCK_BAND_MIN;
-        if (lit >= KNOCK_BANDS) {
+        for (int b = 0; b < HEAR_BANDS; b++) lit += in->bands[b] >= cfg->knock_band_min;
+        if (lit >= cfg->knock_bands) {
             h->knock = true;
             h->knock_until = now + KNOCK_HOLD;
         }
@@ -145,17 +209,17 @@ void hearing_step(hearing_t *h, uint32_t now, const hear_input_t *in)
     int64_t var = 0;
     for (int i = 0; i < h->hist_n; i++) var += (h->hist[i] - mean) * (h->hist[i] - mean);
     var /= h->hist_n;
-    const bool bumpy = var * 10000 > (int64_t)VOICE_MOD_PCT * VOICE_MOD_PCT * (mean + 1) * (mean + 1);
+    const bool bumpy = var * 10000 > (int64_t)cfg->voice_mod_pct * cfg->voice_mod_pct * (mean + 1) * (mean + 1);
 
     // ----- the kind of sound -----
-    const bool tonal = in->tonal >= TONAL_MIN && level > WHISTLE_LEVEL &&
-                       in->pitch_hz >= WHISTLE_LO_HZ && in->pitch_hz <= WHISTLE_HI_HZ;
-    if (level < QUIET && mean < QUIET) h->kind = HEAR_SILENCE;
+    const bool tonal = in->tonal >= cfg->whistle_tonal && level > cfg->whistle_level &&
+                       in->pitch_hz >= cfg->whistle_lo_hz && in->pitch_hz <= cfg->whistle_hi_hz;
+    if (level < cfg->quiet && mean < cfg->quiet) h->kind = HEAR_SILENCE;
     else if (tonal) h->kind = HEAR_WHISTLE;
     else if (regular_beats(h)) h->kind = HEAR_MUSIC;
     else if ((int32_t)(h->knock_until - now) > 0) h->kind = HEAR_KNOCK;
-    else if (bumpy && h->centroid > VOICE_CENT_LO && h->centroid < VOICE_CENT_HI && mean > QUIET) h->kind = HEAR_VOICE;
-    else if (mean > QUIET) h->kind = HEAR_NOISE;
+    else if (bumpy && h->centroid > cfg->voice_cent_lo && h->centroid < cfg->voice_cent_hi && mean > cfg->quiet) h->kind = HEAR_VOICE;
+    else if (mean > cfg->quiet) h->kind = HEAR_NOISE;
     else h->kind = HEAR_SILENCE;
 
     if (tonal) {
