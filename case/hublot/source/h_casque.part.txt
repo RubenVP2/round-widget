@@ -1,0 +1,19 @@
+partdown 2
+part "Hublot : Casque" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#2f8f83"
+  let octo = formula(w, is: polygon(ring(center: [0, 95], d: w / cos(22.5 deg), count: 8, start: 22.5 deg)))
+  // Huit pans pliés dans une seule bande
+  sketch ring_plan on xz { ring = octo(80) - octo(74) }
+  ring = extrude(ring_plan, 54, both: true)
+  // Passage des câbles vers le corps
+  cable_hole = hole(ring.bottom, at: [0, 0], d: 14, depth: 4)
+  // Passage du bouton sous la valve
+  button_hole = hole(ring.top, at: [0, 0], d: 5, depth: 4)
+  // Trous pour le micro, derrière les hublots latéraux
+  sketch mic_plan on yz { mic = circle(d: 3, center: [0, 95]) }
+  mic_holes = cut(mic_plan)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

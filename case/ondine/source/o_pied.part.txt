@@ -1,0 +1,11 @@
+partdown 2
+part "Ondine : Pied" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#5b3a2c"
+  sketch foot_plan on xz { foot = polygon([[20, 0], [48, 0], [44, 12], [24, 12]]) }
+  foot = extrude(foot_plan, 44, both: true)
+  hollow = shell(open: foot.front + foot.back, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

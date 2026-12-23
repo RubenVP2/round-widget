@@ -1,0 +1,12 @@
+partdown 2
+part "Commun : Bride de l'écran" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Retient le verre ; le passage laisse sortir la nappe
+  sketch plan on xz(-6) { plate = rect(44, 46) - rect(24, 32.5, center: [0, -6.75]) }
+  plate = extrude(plan, 3)
+  peg_holes = hole(plate.back, at: [[-13, 13], [13, 13]], d: 2)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -63,9 +63,11 @@ firmware, then checked against the vendor schematic.
 
 ## Case
 
-A 3D-printable case shaped like a little sitting creature, with the display as its face: see [case/](case/README.md).
+Three cardboard robots to choose from, with the display as their face: **Hublot** the diver, **Veilleuse** the
+lantern and **Ondine** the radio. A4 templates to print, cut and glue, no 3D printer needed: see
+[case/](case/README.md).
 
-<img src="case/img/three_quarter.png" width="240" alt="the case">
+<img src="case/robots.png" width="480" alt="Hublot, Veilleuse and Ondine, the three cardboard robots">
 
 ## Build and flash
 

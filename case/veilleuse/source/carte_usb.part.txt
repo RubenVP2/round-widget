@@ -1,0 +1,13 @@
+partdown 2
+part "Carte USB-C" {
+  mass 1.5 g
+  bought
+  designation "Fournie avec la carte, 22 x 10 mm"
+  color "#2f6b4a"
+  // rough: cotes supposées, à mesurer
+  sketch plan on xz { board = rect(22, 1, center: [0, 11.7]) }
+  board = extrude(plan, 10)
+  sketch plug_plan on xz(-0.3) { plug = rect(9, 3.2, center: [0, 13.8]) }
+  plug = extrude(plug_plan, 7.4)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

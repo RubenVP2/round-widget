@@ -1,0 +1,11 @@
+partdown 2
+part "Haut-parleur" {
+  mass 7 g
+  bought
+  designation "30 x 20 x 5,5 mm"
+  color "#555b64"
+  // rough: cotes supposées, à mesurer
+  sketch box_plan on xz { box = rect(30, 20) }
+  box = extrude(box_plan, 5.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

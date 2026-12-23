@@ -1,0 +1,11 @@
+partdown 2
+part "Veilleuse : Cadre de l'écran" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f6b93f"
+  let tour = formula(w, is: polygon(ring(center: [0, 64], d: w / cos(15 deg), count: 12, start: 15 deg)))
+  sketch rim_plan on xz(42) { rim = tour(45) - circle(d: 34.5, center: [0, 64]) }
+  rim = extrude(rim_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

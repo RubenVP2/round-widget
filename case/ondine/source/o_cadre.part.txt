@@ -1,0 +1,11 @@
+partdown 2
+part "Ondine : Cadre de l'écran" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#e0a030"
+  let tour = formula(w, is: polygon(ring(center: [0, 75], d: w / cos(11.25 deg), count: 16, start: 11.25 deg)))
+  sketch rim_plan on xz(24) { rim = tour(48) - circle(d: 36, center: [0, 75]) }
+  rim = extrude(rim_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

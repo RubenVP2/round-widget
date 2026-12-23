@@ -1,0 +1,26 @@
+partdown 2
+part "Carte ESP32-C3" {
+  mass 8 g
+  bought
+  designation "Toy-AI-Core-C3-MINI"
+  color "#2f6b4a"
+  // Carte 30 x 30 mm, debout, face arrière en y = 0, USB-C en bas
+  sketch pcb_plan on xz { board = rect(30, 30) }
+  pcb = extrude(pcb_plan, 1)
+  peg_holes = hole(pcb.front, at: [[-13, 13], [13, 13]], d: 2)
+  // Connecteurs, d'après le modèle 3D du fabricant
+  sketch front_plan on xz(1) {
+    side_a = rect(4.3, 7.7, center: [-12.6, 6.1])
+    side_b = rect(4.3, 7.7, center: [12.6, 6.1])
+    usb = rect(9, 7.4, center: [0, -13.8])
+  }
+  front_parts = extrude(front_plan, 4.6)
+  sketch back_plan on xz {
+    side_a = rect(4.3, 7.7, center: [-12.6, -3.7])
+    side_b = rect(4.3, 7.7, center: [12.6, -3.7])
+    low_a = rect(7.7, 4.3, center: [-10.2, -12.4])
+    low_b = rect(7.7, 4.3, center: [10.2, -12.4])
+  }
+  back_parts = extrude(back_plan, 5.8, down: true)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

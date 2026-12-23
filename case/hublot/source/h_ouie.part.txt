@@ -1,0 +1,14 @@
+partdown 2
+part "Hublot : Hublot latéral" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9a441"
+  sketch disc_plan on yz(40) { disc = polygon(ring(center: [0, 95], d: 27, count: 8, start: 22.5 deg)) }
+  disc = extrude(disc_plan, 3)
+  sketch pane_plan on disc.right { pane = polygon(ring(center: [0, 95], d: 17, count: 8, start: 22.5 deg)) }
+  pane = cut(pane_plan, depth: 0.05)
+  mic_hole = hole(disc.right, at: [0, 95], d: 3)
+  color pane.floor "#1f4f5a"
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

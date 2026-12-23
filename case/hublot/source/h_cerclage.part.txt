@@ -1,0 +1,15 @@
+partdown 2
+part "Hublot : Cerclage du hublot" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9a441"
+  let tour = formula(w, is: polygon(ring(center: [0, 95], d: w / cos(15 deg), count: 12, start: 15 deg)))
+  sketch rim_plan on xz(26.5) { rim = tour(56) - circle(d: 36, center: [0, 95]) }
+  rim = extrude(rim_plan, 3)
+  // Boulons imprimés sur le patron
+  sketch bolt_plan on rim.front { bolts = repeat(circle(d: 3.2), at: ring(center: [0, 95], d: 47, count: 12)) }
+  bolts = cut(bolt_plan, depth: 0.05)
+  color bolts.floor "#8a5a1c"
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

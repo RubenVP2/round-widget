@@ -1,0 +1,10 @@
+partdown 2
+part "Ondine : Losange d'antenne" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#e0a030"
+  sketch flag_plan on xz(-6.5) { flag = polygon([[27, 128], [35, 138], [27, 148], [19, 138]]) }
+  flag = extrude(flag_plan, 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

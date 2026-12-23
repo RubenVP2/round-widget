@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Cale haute de carte" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  sketch plan on xz(-3) { bar = rect(34, 6, center: [0, 13.2]) }
+  bar = extrude(plan, 3)
+  peg_holes = hole(bar.back, at: [[-13, 13], [13, 13]], d: 2)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

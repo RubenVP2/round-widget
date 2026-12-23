@@ -1,0 +1,14 @@
+partdown 2
+part "Veilleuse : Plancher" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#7d2f52"
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  sketch plate_plan on xy(31) { plate = hexa(88) }
+  plate = extrude(plate_plan, 3)
+  // Ouïes sous le haut-parleur
+  sketch slot_plan on plate.bottom { slots = repeat(rect(22, 2.5), at: [[0, 14], [0, 20], [0, 26]]) }
+  slots = cut(slot_plan)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

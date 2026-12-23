@@ -1,0 +1,11 @@
+partdown 2
+part "Veilleuse : Fleuron, haut" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f6b93f"
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  sketch c_plan on xy(137) { c = hexa(10) }
+  c = extrude(c_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

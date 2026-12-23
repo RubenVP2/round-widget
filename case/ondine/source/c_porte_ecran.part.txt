@@ -1,0 +1,12 @@
+partdown 2
+part "Commun : Porte-écran" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Entoure le verre de l'écran, collé derrière la façade
+  param verre: length = 35.8 in 34..38 "Diamètre du verre mesuré"
+  sketch plan on xz(-3) { plate = rect(44, 46) - circle(d: verre + 0.6) }
+  plate = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

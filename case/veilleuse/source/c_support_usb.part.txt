@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Support USB-C" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Pont plié qui enjambe le bac ; y = 0 est le bord arrière
+  sketch plan on xz { bridge = polygon([[-19.5, 0], [-19.5, 11.2], [19.5, 11.2], [19.5, 0], [16.5, 0], [16.5, 8.2], [-16.5, 8.2], [-16.5, 0]]) }
+  bridge = extrude(plan, 10)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

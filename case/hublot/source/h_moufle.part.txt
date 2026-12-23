@@ -1,0 +1,13 @@
+partdown 2
+part "Hublot : Moufle" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9583b"
+  // S'enfile sur le bas du bras
+  sketch low on xy(7) { outline = rect(15.4, 19.4, center: [38.4, -4.5]) }
+  sketch high on xy(20) { outline = rect(14.8, 18.4, center: [37.9, -4]) }
+  mitt = loft([low, high])
+  hollow = shell(open: mitt.top, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

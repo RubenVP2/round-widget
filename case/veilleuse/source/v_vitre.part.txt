@@ -1,0 +1,12 @@
+partdown 2
+part "Veilleuse : Vitre (papier calque)" {
+  material "Papier calque" (density: 0.0009 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f6b93f"
+  // Collée dans le pan avant droit
+  frame wall_in = place(origin: [33.6, -19.4, 64], z: [0.866025, -0.5, 0], x: [0.5, 0.866025, 0])
+  sketch sheet_plan on wall_in { sheet = rect(36, 48) }
+  sheet = extrude(sheet_plan, 0.1)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

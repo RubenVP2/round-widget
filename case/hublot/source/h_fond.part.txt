@@ -1,0 +1,10 @@
+partdown 2
+part "Hublot : Fond du corps" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f0e2c4"
+  sketch plate_plan on xy(20) { plate = rect(52, 40) }
+  plate = extrude(plate_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

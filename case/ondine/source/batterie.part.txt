@@ -1,0 +1,11 @@
+partdown 2
+part "Batterie LiPo" {
+  mass 9 g
+  bought
+  designation "602530"
+  color "#b9bec6"
+  // 30 x 25 x 6 mm, posée à plat
+  sketch cell_plan on xy { cell = rect(30, 25) }
+  cell = extrude(cell_plan, 6)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

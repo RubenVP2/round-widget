@@ -1,0 +1,11 @@
+partdown 2
+part "Écran rond" {
+  material "Verre" (density: 0.0025 g/mm3)
+  bought
+  designation "GC9A01 1,28 pouce"
+  color "#15181d"
+  // Verre rond, face avant en y = 0
+  sketch glass_plan on xz(-2) { disc = circle(d: 35.8) }
+  glass = extrude(glass_plan, 2)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

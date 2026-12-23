@@ -1,0 +1,25 @@
+partdown 2
+part "Veilleuse : Lanterne" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#46438c"
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  // Six pans pliés, ouverts en haut et en bas
+  sketch wall_plan on xy(34) { wall = hexa(84) - hexa(78) }
+  wall = extrude(wall_plan, 58)
+  sketch window_plan on xz(45) { window = circle(d: 33.4, center: [0, 64]) }
+  window = cut(window_plan, depth: 10)
+  sketch usb_plan on xz(-30) { port = rect(14, 8, center: [0, 47.8]) }
+  port = cut(usb_plan, depth: 20)
+  // Trou du micro, sous l'écran
+  sketch mic_plan on xz(45) { mic = circle(d: 3, center: [0, 37.6]) }
+  mic_hole = cut(mic_plan, depth: 10)
+  // Quatre fenêtres éclairées par la LED
+  frame right_front = place(origin: [36.37, -21, 64], z: [0.866025, -0.5, 0], x: [0.5, 0.866025, 0])
+  sketch pane_a on right_front { pane = polygon([[-14, -20], [14, -20], [14, 10], [0, 21], [-14, 10]]) }
+  opening_a = cut(pane_a, depth: 14, both: true)
+  opening_b = mirror(opening_a, across: xz)
+  opening_c = mirror(opening_a + opening_b, across: yz)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

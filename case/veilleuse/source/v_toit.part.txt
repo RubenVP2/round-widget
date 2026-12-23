@@ -1,0 +1,14 @@
+partdown 2
+part "Veilleuse : Toit" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#7d2f52"
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  sketch low on xy(92.2) { outline = hexa(97) }
+  sketch high on xy(130) { outline = hexa(16) }
+  roof = loft([low, high])
+  hollow = shell(open: roof.bottom, wall: 0.5)
+  button_hole = hole(roof.top, at: [0, 0], d: 5, depth: 2)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

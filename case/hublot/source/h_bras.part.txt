@@ -1,0 +1,12 @@
+partdown 2
+part "Hublot : Bras" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#2f8f83"
+  sketch low on xy(16) { outline = rect(11.5, 15.5, center: [38, -4]) }
+  sketch high on xy(44) { outline = rect(9, 12, center: [30.6, 0]) }
+  arm = loft([low, high])
+  hollow = shell(open: arm.bottom, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

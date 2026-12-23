@@ -1,0 +1,12 @@
+partdown 2
+part "Commun : Bac de batterie" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Boîte ouverte, plus grande que la batterie pour ne pas la serrer
+  sketch plan on xy { box = rect(32.4, 27.4) }
+  box = extrude(plan, 8)
+  hollow = shell(open: box.top, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
