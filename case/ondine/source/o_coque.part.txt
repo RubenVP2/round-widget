@@ -1,0 +1,14 @@
+partdown 2
+part "Ondine : Coque" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#b8432f"
+  let trap = formula(i, is: polygon([[-52 + i, 12 + i], [52 - i, 12 + i], [40 - i, 104 - i], [-40 + i, 104 - i]]))
+  // Une bande pliée en quatre
+  sketch wall_plan on xz { wall = trap(0) - trap(3) }
+  wall = extrude(wall_plan, 52, both: true)
+  button_hole = hole(wall.top, at: [-31, 0], d: 5, depth: 4)
+  antenna_hole = hole(wall.top, at: [27, 8], d: 3.4, depth: 4)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

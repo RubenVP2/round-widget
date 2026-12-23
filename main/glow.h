@@ -1,22 +1,28 @@
-// Soft glows shared by the faces: precomputed alpha images, tinted at draw time.
+// Soft glows and the headphones: precomputed alpha images, tinted at draw time.
 #pragma once
 
 #include <stdbool.h>
 #include "lvgl.h"
 
 #define GLOW_DISC_SIZE    112   // the edge glow that follows the sound
-#define GLOW_DOT_SIZE     28    // around small bright dots
 #define GLOW_HORIZON_W    200   // dawn, dusk, night, heat at the bottom of the screen
 #define GLOW_HORIZON_H    64
-#define GLOW_IRIS_SIZE    160   // the giant eye's iris
+#define POMPOM_W          50    // headphones: one pompom...
+#define POMPOM_H          54
+#define BAND_W            192   // ...and the band over the head
+#define BAND_H            88
+#define BAND_SLICES       5     // the band is drawn in pieces, see glow.c
 
-// Build the images (~52 KB). Call once before creating any face.
+typedef struct { int16_t x, y, w, h; } glow_slice_t;
+extern const glow_slice_t k_band_slices[BAND_SLICES];   // inside the BAND_W x BAND_H box
+
+// Call once before creating the companion.
 bool glow_init(void);
 
 const lv_image_dsc_t *glow_disc(void);
-const lv_image_dsc_t *glow_dot(void);
 const lv_image_dsc_t *glow_horizon(void);
-const lv_image_dsc_t *glow_iris(void);
+const lv_image_dsc_t *glow_pompom(void);
+const lv_image_dsc_t *glow_band(int slice);
 
 // An image object showing `src`, invisible until glow_set gives it an opacity.
 lv_obj_t *glow_create(lv_obj_t *parent, const lv_image_dsc_t *src);

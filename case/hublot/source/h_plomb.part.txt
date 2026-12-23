@@ -1,0 +1,10 @@
+partdown 2
+part "Hublot : Plomb de ceinture" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9583b"
+  sketch block_plan on xz(24.3) { block = rect(11, 8, center: [0, 26.5]) }
+  block = extrude(block_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,11 @@
+partdown 2
+part "Ondine : Touche caresse" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#e0a030"
+  // Capuchon collé sur la tige, 1 mm au-dessus de la coque
+  sketch cap_plan on xy(105) { cap = polygon(ring(center: [-31, 0], d: 14, count: 8)) }
+  cap = extrude(cap_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

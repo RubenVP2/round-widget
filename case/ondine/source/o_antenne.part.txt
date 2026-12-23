@@ -1,0 +1,9 @@
+partdown 2
+part "Ondine : Antenne" {
+  material "Bois" (density: 0.00065 g/mm3)
+  bought
+  designation "Pique à brochette 3 mm, coupée à 45 mm"
+  color "#c9a26a"
+  mast = tube(along: [[27, 8, 95], [27, 8, 140]], d: 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

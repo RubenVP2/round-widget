@@ -1,0 +1,17 @@
+partdown 2
+part "Yeux affichés" {
+  material "Verre" (density: 0.0025 g/mm3)
+  bought
+  designation ""
+  color "#ffdf9e"
+  param mood: count = 0 in 0..2 "Expression"
+  // Yeux affichés par le firmware
+  let eye_w = [7, 9, 6][mood]
+  let eye_h = [12, 3.5, 8][mood]
+  sketch eye_plan on xz {
+    eye_a = rect(eye_w, eye_h, center: [-6.5, 1], corner: 1.6)
+    eye_b = rect(eye_w, eye_h, center: [6.5, 1], corner: 1.6)
+  }
+  eyes = extrude(eye_plan, 0.15)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

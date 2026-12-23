@@ -1,0 +1,11 @@
+partdown 2
+part "Ondine : Poignée" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#5b3a2c"
+  // Deux pattes à plat pour la colle
+  sketch strap_plan on xz { strap = stroke([[-23.5, 104.25], [-18.5, 104.25], [-12.5, 116], [17.5, 116], [23.5, 104.25], [28.5, 104.25]], width: 0.5) }
+  strap = extrude(strap_plan, 12, both: true)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

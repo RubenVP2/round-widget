@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Barre de bouton" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Porte le bouton poussoir ; z = 0 est le dessus de la barre
+  sketch plan on xy(-3) { bar = rect(26, 10) }
+  bar = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

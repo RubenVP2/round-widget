@@ -1,0 +1,10 @@
+partdown 2
+part "Ondine : Cale d'antenne" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  sketch plan on xy { block = rect(12, 12, center: [27, 8]) - circle(d: 3.2, center: [27, 8]) }
+  block = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

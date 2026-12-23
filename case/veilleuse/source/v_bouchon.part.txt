@@ -1,0 +1,12 @@
+partdown 2
+part "Veilleuse : Bouchon du toit" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Entre dans les murs et centre le toit amovible
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  sketch plan on xy(89) { plate = hexa(77.2) - circle(d: 56) }
+  plate = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

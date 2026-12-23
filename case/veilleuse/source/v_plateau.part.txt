@@ -1,0 +1,12 @@
+partdown 2
+part "Veilleuse : Plateau du toit" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#7d2f52"
+  // Repose sur le haut des murs, collé dans le toit
+  let hexa = formula(w, is: polygon(ring(center: [0, 0], d: w * 2 / sqrt(3), count: 6)))
+  sketch plan on xy(92) { plate = hexa(88.6) - circle(d: 40) }
+  plate = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

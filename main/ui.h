@@ -15,8 +15,6 @@ typedef struct {
 } ui_audio_cfg_t;
 
 typedef struct {
-    int face_index;
-    const char *face_name;
     const char *mood;
     const char *act;
     int level;
@@ -34,22 +32,17 @@ typedef struct {
 
 // All functions below must be called with display_lock() held, except ui_request_screenshot().
 
-// Build every face and show the companion.
+// Build the companion and show it.
 void ui_init(void);
 
 // Button actions.
-void ui_click(void);         // pet the companion, or go back to it from another face
-void ui_double_click(void);  // next face
+void ui_click(void);         // pet the companion
+void ui_double_click(void);  // show the track that is playing, or the time
 void ui_hold_start(void);    // button held: the companion purrs, a gauge fills
 void ui_hold_end(void);      // let go before the gauge is full
 void ui_long_press(void);    // gauge full: companion goes to sleep / wakes up
 
-// Face & scene navigation.
-int ui_face_count(void);
-const char *ui_face_name(int index);
-int ui_face_find(const char *name_or_index);
-void ui_set_face(int index);
-void ui_prev_face(void);
+// Play a companion scene.
 bool ui_play_scene(const char *name);
 
 // Status and live audio configuration.

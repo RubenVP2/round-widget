@@ -1,0 +1,13 @@
+partdown 2
+part "Hublot : Ceinture lestée" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#6b4a35"
+  // Bande de carton fin qui suit la pente du corps
+  sketch low on xy(23) { outline = rect(60.05, 48.51) }
+  sketch high on xy(30) { outline = rect(57.36, 46.9) }
+  band = loft([low, high])
+  hollow = shell(open: band.top + band.bottom, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

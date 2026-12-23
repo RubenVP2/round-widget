@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Tige de bouton" {
+  material "Bois" (density: 0.00065 g/mm3)
+  bought
+  designation "Pique à brochette 3 mm, coupée à {long} mm"
+  color "#d9b98a"
+  param long: length = 5 in 4..15 "Longueur"
+  sketch plan on xy { rod = circle(d: 3) }
+  rod = extrude(plan, long)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Rondelle de tige" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // Empêche le bouton de sortir
+  sketch plan on xy { ring = rect(9, 9) - circle(d: 3.1) }
+  ring = extrude(plan, 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,10 @@
+partdown 2
+part "Commun : Cale basse de carte" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  sketch plan on xz(-3) { pad = rect(9, 5, center: [16.5, -12.7]) }
+  pad = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

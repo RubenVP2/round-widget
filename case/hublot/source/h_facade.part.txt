@@ -1,0 +1,11 @@
+partdown 2
+part "Hublot : Façade du casque" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f0e2c4"
+  let octo = formula(w, is: polygon(ring(center: [0, 95], d: w / cos(22.5 deg), count: 8, start: 22.5 deg)))
+  sketch plate_plan on xz(23.5) { plate = octo(73.4) - circle(d: 33.4, center: [0, 95]) }
+  plate = extrude(plate_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import getpass
 import json
 import signal
 import sys
@@ -16,8 +17,14 @@ from typing import Any, Dict, List, Optional
 from . import demo as demo_mod
 from . import idf as idf_mod
 from . import ports as ports_mod
+from . import spotify_auth as spotify_auth_mod
 from .device import DeviceClient, DeviceError, ProxyClient
 from .server import LocalServer
+
+
+def _quote_arg(val: str) -> str:
+    escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def _print_result(obj: Any, as_json: bool) -> None:
@@ -90,9 +97,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_scene = sub.add_parser("scene", parents=[common], help="Trigger a companion scene")
     p_scene.add_argument("name", choices=["sneeze", "yawn", "clock", "sleep", "wink"])
 
-    # face
-    p_face = sub.add_parser("face", parents=[common], help="Switch or query face")
-    p_face.add_argument("target", nargs="?", default="next", help="next, prev, face name, or 0..6")
+    # wifi
+    p_wifi = sub.add_parser("wifi", parents=[common], help="Configure Wi-Fi STA credentials on the device")
+    sub_wifi = p_wifi.add_subparsers(dest="wifi_cmd", required=True)
+    sub_wifi.add_parser("status", parents=[common], help="Show Wi-Fi connection status")
+    p_wset = sub_wifi.add_parser("set", parents=[common], help="Save SSID and password to NVS and connect")
+    p_wset.add_argument("ssid")
+    p_wset.add_argument("password", nargs="?", help="Wi-Fi password (prompted if omitted unless --open)")
+    p_wset.add_argument("--open", action="store_true", help="Connect to an open network without password")
+    sub_wifi.add_parser("clear", parents=[common], help="Clear stored Wi-Fi credentials")
+
+    # spotify
+    p_spot = sub.add_parser("spotify", parents=[common], help="Provision and monitor direct Spotify Web API sync")
+    sub_spot = p_spot.add_subparsers(dest="spotify_cmd", required=True)
+    p_slog = sub_spot.add_parser("login", parents=[common], help="Authenticate via OAuth2 PKCE and push to device")
+    p_slog.add_argument("--client-id", required=True, help="Spotify App Client ID")
+    p_slog.add_argument("--callback-port", type=int, default=8888, help="Local 127.0.0.1 callback port (default 8888)")
+    p_slog.add_argument("--no-open", action="store_true", help="Do not automatically open the browser")
+    sub_spot.add_parser("status", parents=[common], help="Show Spotify sync status")
+    sub_spot.add_parser("poll", parents=[common], help="Trigger an immediate Spotify poll")
+    sub_spot.add_parser("clear", parents=[common], help="Clear stored Spotify credentials")
+
+    # music
+    p_mus = sub.add_parser("music", parents=[common], help="Inspect or simulate Now Playing music state")
+    sub_mus = p_mus.add_subparsers(dest="music_cmd", required=True)
+    sub_mus.add_parser("status", parents=[common], help="Get current music/podcast playback state")
+    p_mplay = sub_mus.add_parser("play", parents=[common], help="Simulate playing track or podcast")
+    p_mplay.add_argument("kind", choices=["track", "podcast"])
+    p_mplay.add_argument("title")
+    p_mplay.add_argument("artist")
+    p_mplay.add_argument("--duration", type=int, default=180, help="Duration in seconds (default 180)")
+    p_mplay.add_argument("--progress", type=int, default=0, help="Progress in seconds (default 0)")
+    p_mplay.add_argument("--color", help="Override accent colour (#RRGGBB)")
+    sub_mus.add_parser("pause", parents=[common], help="Simulate paused playback")
+    sub_mus.add_parser("off", parents=[common], help="Clear manual music override and resume Spotify polling")
 
     # btn
     p_btn = sub.add_parser("btn", parents=[common], help="Simulate button actions")
@@ -275,8 +313,61 @@ def main(argv: Optional[List[str]] = None) -> int:
                 _print_result(client.command(f"scene {args.name}"), as_json)
                 return 0
 
-            if cmd == "face":
-                _print_result(client.command(f"face {args.target}"), as_json)
+            if cmd == "wifi":
+                if args.wifi_cmd == "status":
+                    _print_result(client.command("wifi status"), as_json)
+                elif args.wifi_cmd == "clear":
+                    _print_result(client.command("wifi clear"), as_json)
+                elif args.wifi_cmd == "set":
+                    pw = "" if args.open else args.password
+                    if pw is None:
+                        pw = getpass.getpass(f"Password for {args.ssid!r} (leave blank for open): ")
+                    res = client.command(f"wifi set {_quote_arg(args.ssid)} {_quote_arg(pw)}")
+                    _print_result(res, as_json)
+                return 0
+
+            if cmd == "spotify":
+                if args.spotify_cmd == "status":
+                    _print_result(client.command("spotify status"), as_json)
+                elif args.spotify_cmd == "poll":
+                    _print_result(client.command("spotify poll"), as_json)
+                elif args.spotify_cmd == "clear":
+                    _print_result(client.command("spotify clear"), as_json)
+                elif args.spotify_cmd == "login":
+                    auth = spotify_auth_mod.run_pkce_login(
+                        client_id=args.client_id,
+                        callback_port=args.callback_port,
+                        open_browser=not args.no_open,
+                        log_fn=lambda msg: print(msg, file=sys.stderr),
+                    )
+                    res = client.command(
+                        f"spotify auth {_quote_arg(auth['client_id'])} {_quote_arg(auth['refresh_token'])}",
+                        timeout=5.0,
+                    )
+                    res_safe = {**res, "refresh_token": "***"}
+                    _print_result(res_safe, as_json)
+                return 0
+
+            if cmd == "music":
+                if args.music_cmd == "status":
+                    _print_result(client.command("music status"), as_json)
+                elif args.music_cmd == "pause":
+                    _print_result(client.command("music pause"), as_json)
+                elif args.music_cmd == "off":
+                    _print_result(client.command("music off"), as_json)
+                elif args.music_cmd == "play":
+                    parts = [
+                        "music",
+                        "play",
+                        args.kind,
+                        _quote_arg(args.title),
+                        _quote_arg(args.artist),
+                        str(args.duration),
+                        str(args.progress),
+                    ]
+                    if args.color:
+                        parts.append(args.color)
+                    _print_result(client.command(" ".join(parts)), as_json)
                 return 0
 
             if cmd == "btn":

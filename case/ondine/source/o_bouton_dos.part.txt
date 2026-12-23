@@ -1,0 +1,10 @@
+partdown 2
+part "Ondine : Molette, dessous" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#b8432f"
+  sketch knob_plan on xz(24) { knob = polygon(ring(center: [34, 31], d: 16, count: 10)) }
+  knob = extrude(knob_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

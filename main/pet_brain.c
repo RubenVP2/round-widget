@@ -46,14 +46,14 @@
 #define LED_FLASH_TIME     130
 
 // Eye colours
-#define COLOR_NORMAL   0x3fe6ff
-#define COLOR_BRIGHT   0x8ff3ff
-#define COLOR_SURPRISE 0xc8faff
-#define COLOR_GRUMPY   0xff7a3d
-#define COLOR_DROWSY   0x2aa4b8
-#define COLOR_SLEEP    0x1c6f80
-#define COLOR_COLD     0xa8dcff
-#define COLOR_HOT      0xffd9a0
+#define COLOR_NORMAL   0xffe7bd
+#define COLOR_BRIGHT   0xfff2d6
+#define COLOR_SURPRISE 0xfffaf0
+#define COLOR_GRUMPY   0xf0814f
+#define COLOR_DROWSY   0xb8976a
+#define COLOR_SLEEP    0x7d6342
+#define COLOR_COLD     0xcfe2ff
+#define COLOR_HOT      0xffb87a
 
 // ---------- small helpers ----------
 
@@ -322,7 +322,7 @@ const pet_pose_t *pet_brain_pose(const pet_brain_t *b)
 
 // ---------- hearing: moods ----------
 
-static void react_to_sound(pet_brain_t *b, const hearing_t *h)
+static void react_to_sound(pet_brain_t *b, const hearing_t *h, const pet_world_t *w)
 {
     const uint32_t now = b->now;
     const int level = h->level;
@@ -346,7 +346,7 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
             b->dance_side = (int8_t)-b->dance_side;   // sway to the other side
             b->squash_at = now;
         }
-        if (now - h->last_onset > DANCE_STOP) set_mood(b, PET_IDLE, 0);
+        if (now - h->last_onset > DANCE_STOP && w->music != MUSIC_TRACK) set_mood(b, PET_IDLE, 0);
         break;
 
     default: {
@@ -463,6 +463,70 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
     }
 }
 
+// ---------- music (Spotify / playback state) ----------
+
+static void react_to_music(pet_brain_t *b, const hearing_t *h, const pet_world_t *w)
+{
+    const uint32_t now = b->now;
+    const bool active = (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST);
+    const bool started = active && b->last_music != w->music;
+    const bool changed = (w->music_seq != 0 && w->music_seq != b->last_music_seq);
+    const bool mic_beats = (h->last_onset != 0 && now - h->last_onset <= DANCE_STOP);
+
+    if (b->music_beat_ms == 0) b->music_beat_ms = 520;
+
+    if (started || changed) {
+        if (b->mood == PET_SLEEP || b->mood == PET_DROWSY) {
+            set_mood(b, PET_WAKING, WAKING_TIME);
+            b->quiet_ms = 0;
+            b->bounce_v = -5 * 16;
+        } else if (changed && !b->purring) {
+            b->bounce_v = -6 * 16;
+            b->led_flash_until = now + 90;
+        }
+        b->music_beat_ms = (uint16_t)(480u + (w->music_seq * 37u) % 120u);
+        b->next_music_beat = now + b->music_beat_ms;
+    }
+
+    if (w->music == MUSIC_TRACK) {
+        if (!mic_beats && !asleep(b) && !b->purring &&
+            b->mood != PET_SURPRISED && b->mood != PET_GRUMPY &&
+            b->mood != PET_EXCITED && b->mood != PET_HAPPY && b->mood != PET_WAKING) {
+            if (b->mood != PET_DANCE) {
+                set_mood(b, PET_DANCE, 0);
+                b->next_music_beat = now + b->music_beat_ms;
+            }
+            if (!before(now, b->next_music_beat)) {
+                b->bounce_v = -5 * 16;
+                b->dance_side = (int8_t)-b->dance_side;
+                b->squash_at = now;
+                b->next_music_beat = now + b->music_beat_ms;
+            }
+        }
+    } else if (w->music == MUSIC_PODCAST) {
+        if (b->mood == PET_DANCE && !mic_beats) {
+            set_mood(b, PET_LISTEN, 0);
+        } else if (b->mood == PET_IDLE) {
+            set_mood(b, PET_LISTEN, 0);
+        }
+        if (b->mood == PET_LISTEN && !b->purring) {
+            if (b->next_podcast_nod == 0) {
+                b->next_podcast_nod = now + (uint32_t)rnd_range(b, 2000, 4000);
+            } else if (!before(now, b->next_podcast_nod)) {
+                b->bounce_v = -32;
+                b->next_podcast_nod = now + (uint32_t)rnd_range(b, 3500, 5500);
+            }
+        }
+    } else {
+        if (b->last_music == MUSIC_PODCAST && b->mood == PET_LISTEN && h->level < LISTEN_LEVEL) {
+            set_mood(b, PET_IDLE, 0);
+        }
+    }
+
+    b->last_music = w->music;
+    b->last_music_seq = w->music_seq;
+}
+
 // ---------- the world: time and weather ----------
 
 static void live_in_the_world(pet_brain_t *b, const pet_world_t *w)
@@ -498,11 +562,14 @@ static void live_in_the_world(pet_brain_t *b, const pet_world_t *w)
         pet_brain_yawn(b);
     }
 
-    // Now and then, a sneeze.
+    // Now and then, a sneeze (suppressed while music/podcast is playing).
     if (b->next_sneeze == 0) b->next_sneeze = now + (uint32_t)rnd_range(b, SNEEZE_MIN_GAP, SNEEZE_MAX_GAP);
     if (!before(now, b->next_sneeze)) {
         b->next_sneeze = now + (uint32_t)rnd_range(b, SNEEZE_MIN_GAP, SNEEZE_MAX_GAP);
-        if (b->mood == PET_IDLE && b->act == PET_ACT_NONE) pet_brain_sneeze(b);
+        if (b->mood == PET_IDLE && b->act == PET_ACT_NONE &&
+            w->music != MUSIC_TRACK && w->music != MUSIC_PODCAST) {
+            pet_brain_sneeze(b);
+        }
     }
 }
 
@@ -513,7 +580,7 @@ static void base_pose(pet_brain_t *b, pet_pose_t *p, bool *glances, int blink)
     const uint32_t now = b->now;
     const uint32_t t = now - b->mood_since;
     *p = (pet_pose_t){
-        .eye_w = 54, .eye_h = 66, .gap = 104,
+        .eye_w = 36, .eye_h = 48, .gap = 62,
         .left_scale = 100, .right_scale = 100,
         .blink_l = PET_BLINK_SAME, .blink_r = PET_BLINK_SAME,
         .color = COLOR_NORMAL,
@@ -524,30 +591,33 @@ static void base_pose(pet_brain_t *b, pet_pose_t *p, bool *glances, int blink)
     case PET_IDLE:
         break;
     case PET_LISTEN:
-        p->eye_w = 56;
-        p->eye_h = 72;
+        p->eye_w = 38;
+        p->eye_h = 52;
         p->look_y = -6;
         p->color = COLOR_BRIGHT;
         break;
     case PET_SURPRISED:
-        p->eye_w = 66;
-        p->eye_h = 84;
-        p->look_y = -8;
+        p->eye_w = 44;
+        p->eye_h = 60;
+        p->look_y = -6;
+        p->mouth = PET_MOUTH_OH;
         p->color = COLOR_SURPRISE;
         *glances = false;
         blink = 0;
         break;
     case PET_HAPPY:
-        p->lid_bottom = 52;
+        p->lid_bottom = 70;
+        p->mouth = PET_MOUTH_GRIN;
         p->cheeks = 200;
         p->look_y = -2;
         *glances = false;
         break;
     case PET_EXCITED: {
         const int pulse = tri(t, 360, 6) + 6;   // 0..12
-        p->eye_w = (int16_t)(58 + pulse);
-        p->eye_h = (int16_t)(66 + pulse);
-        p->lid_bottom = 48;
+        p->eye_w = (int16_t)(38 + pulse / 2);
+        p->eye_h = (int16_t)(48 + pulse / 2);
+        p->lid_bottom = 66;
+        p->mouth = PET_MOUTH_GRIN;
         p->cheeks = 255;
         p->color = COLOR_BRIGHT;
         p->look_x = (int16_t)tri(t, 520, 8);
@@ -560,17 +630,19 @@ static void base_pose(pet_brain_t *b, pet_pose_t *p, bool *glances, int blink)
         // Sways to one side on each beat, squashes a little on it.
         const uint32_t d = now - b->squash_at;
         const int squash = d < 360 ? (int)((360 - d) * (360 - d) * 100 / (360 * 360)) : 0;
-        p->lid_bottom = 45;
+        p->lid_bottom = 70;
+        p->mouth = PET_MOUTH_GRIN;
         p->cheeks = 160;
-        p->look_x = (int16_t)(b->dance_side * 14);
-        p->eye_h = (int16_t)(66 - 10 * squash / 100);
-        p->eye_w = (int16_t)(54 + 4 * squash / 100);
+        p->look_x = (int16_t)(b->dance_side * 10);
+        p->eye_h = (int16_t)(48 - 7 * squash / 100);
+        p->eye_w = (int16_t)(36 + 3 * squash / 100);
         *glances = false;
         break;
     }
     case PET_GRUMPY:
-        p->eye_w = 60;
-        p->eye_h = 50;
+        p->eye_w = 40;
+        p->eye_h = 38;
+        p->mouth = PET_MOUTH_POUT;
         p->lid_top = 42;
         p->look_y = 4;
         p->color = COLOR_GRUMPY;
@@ -589,8 +661,8 @@ static void base_pose(pet_brain_t *b, pet_pose_t *p, bool *glances, int blink)
         blink = 92 + tri(now, 4000, 4);          // slow breathing
         break;
     case PET_WAKING:
-        p->eye_w = 60;
-        p->eye_h = 74;
+        p->eye_w = 40;
+        p->eye_h = 54;
         p->color = COLOR_BRIGHT;
         if (t < 500) blink = (int)(t < 250 ? 100 - t * 100 / 250 : 0);
         break;
@@ -621,7 +693,7 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
 
     if (before(now, b->echo_until)) {
         b->act = PET_ACT_ECHO;
-        p->lid_bottom = (uint8_t)maxi(p->lid_bottom, 40);
+        p->lid_bottom = (uint8_t)maxi(p->lid_bottom, 66);
         p->cheeks = (uint8_t)maxi(p->cheeks, 170);
         p->look_y = -4;
     }
@@ -630,7 +702,7 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
         b->act = PET_ACT_WINK;
         p->blink_r = 100;
         p->cheeks = (uint8_t)maxi(p->cheeks, 180);
-        p->lid_bottom = (uint8_t)maxi(p->lid_bottom, 34);
+        p->lid_bottom = (uint8_t)maxi(p->lid_bottom, 60);
     }
 
     // The time in the eyes.
@@ -649,13 +721,13 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
         const uint32_t t = now - b->yawn_at;
         if (t < 450) {
             const int s = (int)(t * 100 / 450);
-            p->eye_h -= (int16_t)(26 * s / 100);
+            p->eye_h -= (int16_t)(18 * s / 100);
             p->eye_w += (int16_t)(8 * s / 100);
             p->look_y -= (int16_t)(5 * s / 100);
             p->blink = 0;
         } else if (t < 1700) {
             const int s = (int)((t - 450) * 100 / 1250);
-            p->eye_h -= 26;
+            p->eye_h -= 18;
             p->eye_w += 8;
             p->blink = (uint8_t)(90 * (s * 16 / 10 > 100 ? 100 : s * 16 / 10) / 100);
             p->face_y -= 4;
@@ -666,7 +738,10 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
         } else {
             b->yawn_at = 0;
         }
-        if (b->yawn_at != 0) b->act = PET_ACT_YAWN;
+        if (b->yawn_at != 0) {
+            b->act = PET_ACT_YAWN;
+            p->mouth = PET_MOUTH_OH;
+        }
     }
 
     // Sneeze: "ah... ah..." with the eyes going up, then the shake.
@@ -689,13 +764,17 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
         } else {
             b->sneeze_at = 0;
         }
-        if (b->sneeze_at != 0) b->act = PET_ACT_SNEEZE;
+        if (b->sneeze_at != 0) {
+            b->act = PET_ACT_SNEEZE;
+            p->mouth = PET_MOUTH_OH;
+        }
     }
 
     // Purr while the button is held.
     if (b->purring) {
         b->act = PET_ACT_PURR;
-        p->lid_bottom = 56;
+        p->lid_bottom = 70;
+        p->mouth = PET_MOUTH_GRIN;
         p->cheeks = 230;
         p->look_y = -2;
         p->look_x = 0;
@@ -769,6 +848,9 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
     p->halo_glow = (uint16_t)(asleep(b) || b->purring ? 0 : h->glow);
     if (h->kind != HEAR_SILENCE) b->pose.halo_color = hear_kind_color(h->kind);
     p->halo_color = b->pose.halo_color ? b->pose.halo_color : COLOR_NORMAL;
+    p->headphones = (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST) && !asleep(b);
+    // The headphones carry the colour of the music: no moving glow on top of them.
+    if (p->headphones) p->halo_glow = 0;
     p->led_flash = before(now, b->led_flash_until);
 }
 
@@ -777,9 +859,11 @@ void pet_brain_step(pet_brain_t *b, uint32_t now, const hearing_t *h, const pet_
     uint32_t dt = b->now ? now - b->now : 0;
     if (dt > 200) dt = 200;
     b->now = now;
-    b->quiet_ms = (h->level < QUIET_LEVEL && !b->whistling) ? b->quiet_ms + dt : 0;
+    const bool music_active = (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST);
+    b->quiet_ms = (h->level < QUIET_LEVEL && !b->whistling && !music_active) ? b->quiet_ms + dt : 0;
 
-    react_to_sound(b, h);
+    react_to_sound(b, h, w);
+    react_to_music(b, h, w);
     live_in_the_world(b, w);
 
     // ----- idle life: glances and blinks -----

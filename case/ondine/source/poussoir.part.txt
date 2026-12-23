@@ -1,0 +1,13 @@
+partdown 2
+part "Bouton poussoir" {
+  mass 0.4 g
+  bought
+  designation "Fourni avec la carte, 6 x 6 x 5 mm"
+  color "#2b2e33"
+  // rough: cotes supposées, à mesurer
+  sketch plan on xy { body = rect(6, 6) }
+  body = extrude(plan, 3.6)
+  sketch top_plan on body.top { knob = circle(d: 3.4) }
+  knob = extrude(top_plan, 1.4)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

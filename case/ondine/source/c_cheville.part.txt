@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Cheville (cure-dent)" {
+  material "Bois" (density: 0.00065 g/mm3)
+  bought
+  designation "Cure-dent rond 2 mm, coupé à 13 mm"
+  color "#d9b98a"
+  // Traverse barrette, carte, cales et bride
+  sketch plan on xz(-16) { peg = circle(d: 1.9, center: [13, 13]) }
+  peg = extrude(plan, 13)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

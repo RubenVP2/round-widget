@@ -1,0 +1,11 @@
+partdown 2
+part "Commun : Butée de trappe" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#c9a877"
+  // La trappe s'arrête dessus ; y = 0 touche la trappe
+  sketch plan on xy { stop = rect(14, 6, center: [0, -3]) }
+  stop = extrude(plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,16 @@
+partdown 2
+part "Ondine : Façade" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f3e3c3"
+  let trap = formula(i, is: polygon([[-52 + i, 12 + i], [52 - i, 12 + i], [40 - i, 104 - i], [-40 + i, 104 - i]]))
+  sketch plate_plan on xz(21) { plate = trap(3.5) - circle(d: 33.4, center: [0, 75]) }
+  plate = extrude(plate_plan, 3)
+  // Grille du haut-parleur
+  sketch slot_plan on plate.front { slots = repeat(rect(40, 3.5), at: row(from: [0, 24], to: [0, 38], count: 3)) }
+  slots = cut(slot_plan)
+  // Trou du micro
+  mic_hole = hole(plate.front, at: [-34, 58], d: 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

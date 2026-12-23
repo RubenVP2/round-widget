@@ -35,12 +35,18 @@ typedef enum {
 
 typedef enum { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_COLD, WEATHER_HOT, WEATHER_STORM } pet_weather_t;
 typedef enum { NET_NONE, NET_UP, NET_DOWN } pet_net_t;   // NONE = Wi-Fi not set up
+typedef enum { MUSIC_NONE, MUSIC_TRACK, MUSIC_PODCAST, MUSIC_PAUSED } pet_music_state_t;
 
 typedef struct {
     int minute_of_day;       // 0..1439, -1 while the time is unknown
     pet_weather_t weather;
     pet_net_t net;
+    pet_music_state_t music;
+    uint32_t music_color;    // 0xRRGGBB, 0 = default
+    uint32_t music_seq;      // incremented when track/episode changes
 } pet_world_t;
+
+typedef enum { PET_MOUTH_SMILE, PET_MOUTH_GRIN, PET_MOUTH_OH, PET_MOUTH_POUT } pet_mouth_t;
 
 #define PET_BLINK_SAME 255
 #define PET_CONTOUR_MAX 48   // per-eye blink: follow the shared blink
@@ -56,8 +62,10 @@ typedef struct {
     uint8_t lid_bottom;               // % hidden from the bottom by a curve (happy "^ ^")
     uint8_t blink;                    // % closed by a blink
     uint8_t blink_l, blink_r;         // per eye, or PET_BLINK_SAME (a wink)
-    uint8_t cheeks;                   // blush opacity 0..255
+    uint8_t cheeks;                   // how much the freckles light up, 0..255
     uint8_t left_scale, right_scale;  // % size of each eye (curious look)
+    uint8_t mouth;                    // pet_mouth_t
+    uint8_t headphones;               // 1 = music is on: the headphones are on its head
     uint8_t zzz;                      // 1 = sleeping, show floating z's
     uint8_t digits;                   // 0..100: how far the eyes have turned into the time
     uint8_t charge;                   // 0..100: button-hold gauge on the edge, 0 = hidden
@@ -116,6 +124,13 @@ typedef struct {
     uint32_t led_flash_until, lightning_at, next_lightning;
     uint32_t shiver_until, next_shiver, look_up_until, next_look_up;
     pet_weather_t last_weather;
+
+    // music
+    pet_music_state_t last_music;
+    uint32_t last_music_seq;
+    uint32_t next_music_beat;
+    uint32_t next_podcast_nod;
+    uint16_t music_beat_ms;
 
     // bounce spring, x16 fixed point
     int32_t bounce_y, bounce_v;

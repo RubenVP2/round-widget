@@ -1,0 +1,12 @@
+partdown 2
+part "Hublot : Botte" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9583b"
+  // Tige pliée, inclinée vers la pointe
+  sketch side_plan on yz(3) { side = polygon([[-34, 3], [22, 3], [22, 20], [-12, 20], [-34, 12]]) }
+  boot = extrude(side_plan, 26)
+  hollow = shell(open: boot.bottom, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

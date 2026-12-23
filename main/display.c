@@ -16,8 +16,8 @@ static display_strip_cb_t s_capture_cb;
 static void *s_capture_ctx;
 static bool s_capture_aborted;
 
-// Partial draw buffer: 24 lines, double buffered (~23 KB of RAM in total).
-#define DRAW_BUF_LINES 24
+// Partial draw buffer: 16 lines, double buffered (~15.3 KB of RAM in total).
+#define DRAW_BUF_LINES 16
 
 // Extra gamma-ish registers the factory firmware sends after init.
 static const uint8_t k_cmd62[] = {0x18, 0x0D, 0x71, 0xED, 0x70, 0x70, 0x18, 0x0F, 0x71, 0xEF, 0x70, 0x70};

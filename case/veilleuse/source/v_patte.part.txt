@@ -1,0 +1,13 @@
+partdown 2
+part "Veilleuse : Patte" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#46438c"
+  // Fût plié en quatre, évasé vers le sol
+  sketch low on xy(3) { outline = rect(9, 9, center: [0, 47]) }
+  sketch high on xy(31) { outline = rect(16, 13, center: [0, 34]) }
+  leg = loft([low, high])
+  hollow = shell(open: leg.top + leg.bottom, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

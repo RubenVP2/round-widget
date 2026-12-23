@@ -1,0 +1,13 @@
+partdown 2
+part "Hublot : Collerette" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#d9a441"
+  let octo = formula(w, is: polygon(ring(center: [0, 0], d: w / cos(22.5 deg), count: 8, start: 22.5 deg)))
+  sketch low on xy(46.1) { outline = octo(58) }
+  sketch high on xy(54.9) { outline = octo(33) }
+  flare = loft([low, high])
+  hollow = shell(open: flare.top + flare.bottom, wall: 0.5)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

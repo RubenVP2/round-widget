@@ -1,0 +1,10 @@
+partdown 2
+part "Hublot : Semelle de plomb" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#6b4a35"
+  sketch sole_plan on xy { sole = rect(28, 60, center: [16, -6]) }
+  sole = extrude(sole_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,10 @@
+partdown 2
+part "Veilleuse : Patin" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#f6b93f"
+  sketch pad_plan on xy { pad = polygon(ring(center: [0, 48], d: 20, count: 6)) }
+  pad = extrude(pad_plan, 3)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

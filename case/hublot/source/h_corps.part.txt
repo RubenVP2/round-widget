@@ -1,0 +1,19 @@
+partdown 2
+part "Hublot : Corps" {
+  material "Carton ondulé 3 mm" (density: 0.00015 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#2f8f83"
+  sketch low on xy(20) { outline = rect(60, 48) }
+  sketch high on xy(46) { outline = rect(50, 42) }
+  torso = loft([low, high])
+  hollow = shell(open: torso.bottom, wall: 3)
+  cable_hole = hole(torso.top, at: [0, 0], d: 14, depth: 4)
+  // Ouïes devant le haut-parleur
+  sketch slot_plan on xz(28) { slots = repeat(rect(26, 3), at: [[0, 32], [0, 38]]) }
+  slots = cut(slot_plan, depth: 14)
+  // Prise USB-C
+  sketch usb_plan on xz(-15) { port = rect(14, 8, center: [0, 36.8]) }
+  port = cut(usb_plan, depth: 15)
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

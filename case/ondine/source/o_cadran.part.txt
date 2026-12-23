@@ -1,0 +1,19 @@
+partdown 2
+part "Ondine : Cadran des stations" {
+  material "Carton fin 0,5 mm" (density: 0.0007 g/mm3)
+  made by papercraft
+  or made by laser
+  color "#e0a030"
+  sketch strip_plan on xz(24) { strip = rect(62, 5, center: [0, 47.5]) }
+  strip = extrude(strip_plan, 0.5)
+  // Graduations imprimées
+  sketch tick_plan on strip.front {
+    ticks = repeat(rect(0.8, 2.6), at: row(from: [-27, 47.5], to: [27, 47.5], count: 13))
+  }
+  ticks = cut(tick_plan, depth: 0.05)
+  color ticks.floor "#6b2a1c"
+  sketch needle_plan on strip.front { needle = rect(1.4, 4.4, center: [11.2, 47.5]) }
+  needle = cut(needle_plan, depth: 0.04)
+  color needle.floor "#b8432f"
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
