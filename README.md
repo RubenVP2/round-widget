@@ -11,7 +11,7 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
 ## Features
 
 - [x] GC9A01 round display with LVGL 9
-- [x] **Companion** home face: a little creature with glowing eyes and moods
+- [x] **Companion**: a little creature with warm cream eyes, freckles and moods. One creature, one screen
   - idle life: random blinks (sometimes double), glances around, curious squints
   - listens when the room gets louder, jumps when there is a bang, gets grumpy if startled too often
   - dances with happy "^ ^" eyes and blush, bouncing on the beats of music
@@ -31,15 +31,9 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   - chirps instead of beeps; the microphone ignores its own sounds
   - the mood logic (`pet_brain.c`) and the sound analysis (`hearing.c`) are plain C with no LVGL / ESP-IDF
     dependency
-- [x] **Spotify Now Playing** (direct Wi-Fi + OAuth2 PKCE): polls Spotify from any device, wakes & dances to tracks (or listens to podcasts) even with headphones on, shows a track-change toast on the companion, and adds a dedicated **Music** face (`title`, `artist`, progress arc, equalizer)
-- [x] Sound-reactive faces
-  - **Halo**: a ring of 48 segments lit by the spectrum, and the listening glow
-  - **Giant eye**: the pupil widens with the volume, the iris lights up by band, it looks toward new sounds
-  - **Orbit clock**: hour and minute as two stars on their orbits, the seconds a comet on the edge
-  - **Spectrum**: 48 radial bars with peak caps, lows at the bottom, highs at the top
-  - **Orbits**: three rings that spin faster and thicken with the volume
-  - **Orb**: a bubble that swells and shifts colour with the volume
-  - **Music**: Spotify Now Playing (circular progress arc, equalizer bars, scrolling title & artist)
+- [x] **Spotify Now Playing** (direct Wi-Fi + OAuth2 PKCE), whatever device is playing: pompom headphones in the
+  colour of the track drop on its head and it sways, eyes closed; with a podcast it listens, eyes open, and nods.
+  Title and artist show for a few seconds on each new track, or on a double click
 - [x] Microphone analysis: loudness + 24-band spectrum from a homemade fixed-point FFT
   (the ESP32-C3 has no FPU), with per-band adaptive noise floor; beats, knocks, pitch and the kind of sound
 - [x] Chirps, a boot chime, a sneeze, a yawn and a purr through the speaker (amplifier powered only while playing)
@@ -49,12 +43,12 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
 
   | Gesture      | Action                                                        |
   |--------------|---------------------------------------------------------------|
-  | click        | pet the companion (or go back to it from another face)        |
-  | double click | next face (other faces return to the companion after 30 s)    |
+  | click        | pet the companion                                             |
+  | double click | title and artist of the track, or the time when nothing plays |
   | hold         | the companion purrs; a gauge fills on the edge                |
   | hold 2 s     | gauge full: companion goes to sleep / wakes up                |
 - [x] USB serial console (`idf.py monitor`, then type `help`): `time 21:30`, `weather rain|cold|hot|storm|clear`,
-  `net up|down|none`, `wifi`, `spotify`, `music`, `sneeze`, `yawn`, `clock`, `sleep`, `wink`, `face`, `btn`,
+  `net up|down|none`, `wifi`, `spotify`, `music`, `sneeze`, `yawn`, `clock`, `sleep`, `wink`, `btn`,
   `audio`, `led`, `sfx`, `screen`. See [docs/protocol.md](docs/protocol.md).
 - [x] Local host tool ([tools/rw.py](tools/rw.py)): CLI (`--json` for automation/agents) + localhost web dashboard (`rw.py ui`)
   with auto port detection, `build`/`flash`/`monitor`, live 24-band audio & NVS threshold tuning, strip-based screen capture to PNG,
@@ -109,7 +103,7 @@ python tools/rw.py wifi set "YOUR_24GHZ_SSID"
 python tools/rw.py spotify login --client-id YOUR_SPOTIFY_CLIENT_ID
 ```
 
-After that, the board runs standalone on Wi-Fi and reacts to playback from any Spotify device. Double-click the button to cycle to the **Music** face (`python tools/rw.py face music`) to keep Now Playing on screen.
+After that, the board runs standalone on Wi-Fi and reacts to playback from any Spotify device. Double-click the button to see the title and artist.
 
 ## Privacy
 

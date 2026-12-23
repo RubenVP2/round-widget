@@ -8,7 +8,8 @@
 2.6s weather storm
 3.2s wink
 3.6s screenshot 03_storm_wink.png --round
-4.4s face halo
-5.0s screenshot 04_halo.png --round
-5.5s face companion
-6.0s weather clear
+4.4s weather clear
+4.5s music play track "Nuit de papier" "Les Plieurs" 214 30 #e2603f
+6.5s screenshot 04_headphones_title.png --round
+10.0s screenshot 05_headphones.png --round
+10.5s music off

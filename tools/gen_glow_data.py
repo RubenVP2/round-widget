@@ -15,18 +15,6 @@ def prof_glow(d: float) -> float:
     return k * k
 
 
-def prof_iris(d: float) -> float:
-    if d < 0.30:
-        return 1.0
-    if d < 0.75:
-        return 1.0 - (d - 0.30) / 0.45 * 0.58
-    if d < 0.985:
-        return 0.42 - (d - 0.75) / 0.235 * 0.27
-    if d < 1.0:
-        return 0.15 * (1.0 - d) / 0.015
-    return 0.0
-
-
 def make_array(
     name: str,
     prof: Callable[[float], float],
@@ -51,6 +39,47 @@ def make_array(
     return "\n".join(lines)
 
 
+def pack(name: str, w: int, h: int, alpha: Callable[[float, float], float]) -> str:
+    """Rasterise alpha(x, y) with 4x4 supersampling."""
+    n = 4
+    vals = [
+        int(255 * sum(alpha(x + (i + 0.5) / n, y + (j + 0.5) / n) for i in range(n) for j in range(n)) / n**2 + 0.5)
+        for y in range(h)
+        for x in range(w)
+    ]
+    lines = [f"static const uint8_t {name}[{w * h}] = {{"]
+    for i in range(0, len(vals), 16):
+        lines.append("    " + ",".join(str(v) for v in vals[i : i + 16]) + ",")
+    lines.append("};")
+    return "\n".join(lines)
+
+
+# The screen is black, so a lower alpha reads as a darker shade of the tint.
+MAIN, SHADE = 0.84, 0.48
+
+
+def pompom(x: float, y: float) -> float:
+    """A fluffy ball: a core, eleven tufts, three lighter tufts."""
+    x, y = x - 25, y - 27
+    if any(math.hypot(x - a, y - b) < 3 for a, b in ((-6, -9), (4, -3), (-3, 6))):
+        return 1.0
+    if math.hypot(x, y) < 17:
+        return MAIN
+    for k in range(11):
+        a = k / 11 * math.tau
+        if math.hypot(x - math.cos(a) * 15, y - math.sin(a) * 17) < 8:
+            return MAIN
+    return 0.0
+
+
+def band(x: float, y: float) -> float:
+    """The band: an arc of radius 88 around (96, 95), lit from above."""
+    r = math.hypot(x - 96, y - 95)
+    if not 81.5 < r < 94.5 or y > 88:
+        return 0.0
+    return MAIN if 85.5 < r < 92.5 else SHADE
+
+
 def render_header() -> str:
     parts = [
         "// Auto-generated A8 alpha masks stored in Flash (.rodata) to save SRAM.",
@@ -60,11 +89,11 @@ def render_header() -> str:
         "",
         make_array("k_glow_disc_px", prof_glow, 112, 112, 56.0, 56.0, 56.0, 56.0),
         "",
-        make_array("k_glow_dot_px", prof_glow, 28, 28, 14.0, 14.0, 14.0, 14.0),
-        "",
         make_array("k_glow_horizon_px", prof_glow, 200, 64, 100.0, 64.0 * 1.35, 200.0 * 0.55, 64.0 * 1.35),
         "",
-        make_array("k_glow_iris_px", prof_iris, 160, 160, 80.0, 80.0, 80.0, 80.0),
+        pack("k_pompom_px", 50, 54, pompom),
+        "",
+        pack("k_band_px", 192, 88, band),
         "",
     ]
     return "\n".join(parts)

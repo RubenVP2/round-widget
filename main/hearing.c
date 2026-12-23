@@ -49,7 +49,7 @@ const char *hear_kind_name(hear_kind_t kind)
 uint32_t hear_kind_color(hear_kind_t kind)
 {
     static const uint32_t colors[] = {
-        [HEAR_SILENCE] = 0x3fe6ff,  // the eyes' cyan
+        [HEAR_SILENCE] = 0xffe7bd,  // the eyes' cream
         [HEAR_VOICE] = 0xffe2b8,    // warm white
         [HEAR_MUSIC] = 0xff5fa2,    // pink
         [HEAR_WHISTLE] = 0xffd23f,  // gold

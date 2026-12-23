@@ -20,7 +20,8 @@ sound, touch and, later, to time, weather and presence. It replaces the vendor's
 ## Positioning
 
 Everything goes through the creature. Time, weather, music and presence become behaviours of the companion
-(it yawns at bedtime, shivers when it is cold, dances to music). Information screens exist but stay secondary.
+(it yawns at bedtime, shivers when it is cold, puts headphones on for music). There is one creature and one
+screen: no information screens to page through.
 
 ## Operating Context
 
@@ -40,7 +41,8 @@ Everything goes through the creature. Time, weather, music and presence become b
 
 ## Brand Commitments
 
-- Companion look: black screen, two glowing rounded-rectangle eyes (cyan #3fe6ff), pink blush, floating z's.
+- Companion look: black screen, two cream eyes (#ffe7bd) with brown pupils, a small mouth, coral freckles,
+  floating z's. Pompom headphones in the album's colour when music plays.
 - Moods so far: idle, listen, surprised, happy, excited, dance, grumpy, drowsy, sleep, waking.
 - Original design, not a copy of any existing toy or character.
 - Privacy first: nothing leaves the device except NTP and the weather request.

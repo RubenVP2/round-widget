@@ -3,8 +3,10 @@
 // Back to front:
 //   - the horizon: a soft glow at the bottom (dawn, dusk, night, heat)
 //   - the halo: a glow disc and an arc on the edge, where the sound "comes from"
-//   - each eye: a glowing rounded rectangle with two black "lids" as children
+//   - each eye: a cream pill with a brown pupil, and two black "lids" as children
 //     (a top lid that slides down, a bottom ellipse that rises for "^ ^")
+//   - a small mouth, and three freckles under each eye
+//   - the headphones: they drop on a spring when music plays, in the album's colour
 //   - floating z's
 //   - an effects layer drawn by hand: rain drops, frost, the Wi-Fi dots, the time
 //     in the eyes; only the small areas that change are invalidated
@@ -20,9 +22,13 @@
 #include "world.h"
 
 #define CX        120
-#define CY        112
+#define CY        118
+#define TIME_CY   112     // the time, when the eyes turn into it
+#define FRECKLES  3
+#define PHONES_UP (-230)  // px: headphones parked above the screen
+#define TRACK_MS  4500    // how long title and artist stay
+#define TRACK_LIFT 24     // px the face moves up to make room for them
 #define EASE_PCT  35      // how far the face moves toward its target per frame
-#define GLOW      7       // px of halo around each eye
 #define ZZZ_COUNT 3
 #define ZZZ_CYCLE 3000
 #define EDGE_R    116     // radius of the halo arc and the hold gauge
@@ -35,8 +41,9 @@
 typedef struct { int16_t x, y, w, h; } rect_t;
 
 typedef struct {
-    lv_obj_t *glow, *eye, *lid_top, *lid_bottom, *shine, *cheek;
-    rect_t r_glow, r_eye, r_top, r_bottom, r_shine, r_cheek;
+    lv_obj_t *eye, *lid_top, *lid_bottom, *pupil, *shine, *cheek;
+    lv_obj_t *freckle[FRECKLES];
+    rect_t r_eye, r_top, r_bottom, r_pupil, r_shine, r_cheek;
 } eye_t;
 
 typedef struct {
@@ -55,9 +62,15 @@ typedef struct {
 static eye_t s_eyes[2];
 static lv_obj_t *s_zzz[ZZZ_COUNT];
 static lv_obj_t *s_horizon, *s_fx, *s_charge, *s_flash;
-static lv_obj_t *s_toast, *s_toast_title, *s_toast_artist;
-static uint32_t s_toast_seq, s_toast_start;
-static int s_toast_opa = -1;
+static lv_obj_t *s_mouth, *s_band[BAND_SLICES], *s_pompom[2];
+static rect_t s_r_mouth, s_r_band[BAND_SLICES], s_r_pompom[2];
+static lv_obj_t *s_title, *s_artist;
+static uint32_t s_track_seq, s_track_start;
+static int s_track_opa = -1;
+static int s_lift;                               // px, eased
+static int32_t s_phones_y = PHONES_UP * 256;     // spring, x256
+static int32_t s_phones_v;
+static lv_color_t s_phones_color;
 static edge_glow_t s_edge;
 static pet_pose_t s_cur;
 static lv_color_t s_color, s_halo_color;
@@ -289,7 +302,7 @@ static void fx_draw_cb(lv_event_t *e)
         for (int i = 0; i < 4; i++) {
             const int glyph = s_time[i] >= '0' && s_time[i] <= '9' ? s_time[i] - '0' : 10;
             const int cx = (i < 2 ? left : right) + (i % 2 ? 15 : -15);
-            draw_digit(layer, glyph, cx, CY, s_digits);
+            draw_digit(layer, glyph, cx, TIME_CY, s_digits);
         }
     }
 }
@@ -351,6 +364,21 @@ static void update_frost(bool on, uint32_t now)
 
 // ---------- build ----------
 
+static lv_obj_t *track_label(lv_obj_t *parent, const lv_font_t *font, int y, int w)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_width(l, w);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lv_font_get_line_height(font));
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_white(), 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(l, (240 - w) / 2, y);
+    lv_label_set_text(l, "");
+    lv_obj_set_hidden(l, true);
+    return l;
+}
+
 lv_obj_t *pet_face_create(void)
 {
     lv_obj_t *scr = lv_obj_create(NULL);
@@ -364,18 +392,33 @@ lv_obj_t *pet_face_create(void)
 
     for (int i = 0; i < 2; i++) {
         eye_t *e = &s_eyes[i];
-        e->cheek = blob(scr, lv_color_hex(0xff6fa3), LV_RADIUS_CIRCLE);
-        e->glow = blob(scr, lv_color_hex(0x3fe6ff), 20);
-        lv_obj_set_style_bg_opa(e->glow, LV_OPA_20, 0);
-        e->eye = blob(scr, lv_color_hex(0x3fe6ff), 20);
-        e->shine = blob(e->eye, lv_color_white(), LV_RADIUS_CIRCLE);
-        lv_obj_set_style_bg_opa(e->shine, LV_OPA_80, 0);
+        e->cheek = blob(scr, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(e->cheek, LV_OPA_TRANSP, 0);
+        for (int k = 0; k < FRECKLES; k++) {
+            e->freckle[k] = blob(e->cheek, lv_color_hex(0xf08a6c), LV_RADIUS_CIRCLE);
+            lv_obj_set_size(e->freckle[k], 5, 5);
+            lv_obj_set_pos(e->freckle[k], k * 7, k == 1 ? 0 : 4);
+        }
+        e->eye = blob(scr, lv_color_hex(0xffe7bd), 20);
+        e->pupil = blob(e->eye, lv_color_hex(0x5b3423), LV_RADIUS_CIRCLE);
+        e->shine = blob(e->eye, lv_color_hex(0xfff6e2), LV_RADIUS_CIRCLE);
         e->lid_top = blob(e->eye, lv_color_black(), 0);
         e->lid_bottom = blob(e->eye, lv_color_black(), LV_RADIUS_CIRCLE);
         lv_obj_set_hidden(e->lid_top, true);
         lv_obj_set_hidden(e->lid_bottom, true);
         lv_obj_set_hidden(e->cheek, true);
     }
+
+    s_mouth = lv_arc_create(scr);
+    lv_obj_remove_style(s_mouth, NULL, LV_PART_KNOB);
+    lv_obj_set_clickable(s_mouth, false);
+    lv_obj_set_style_arc_opa(s_mouth, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_mouth, 4, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(s_mouth, true, LV_PART_INDICATOR);
+    lv_arc_set_bg_angles(s_mouth, 0, 360);
+
+    for (int i = 0; i < BAND_SLICES; i++) s_band[i] = glow_create(scr, glow_band(i));
+    for (int i = 0; i < 2; i++) s_pompom[i] = glow_create(scr, glow_pompom());
 
     const lv_font_t *fonts[ZZZ_COUNT] = {&lv_font_montserrat_14, &lv_font_montserrat_20, &lv_font_montserrat_28};
     for (int k = 0; k < ZZZ_COUNT; k++) {
@@ -394,37 +437,8 @@ lv_obj_t *pet_face_create(void)
     edge_glow_init(&s_edge, edge_disc_parent, s_fx);
     lv_obj_move_to_index(s_edge.disc, 1);   // just above the horizon, below the eyes
 
-    s_toast = lv_obj_create(scr);
-    lv_obj_remove_style_all(s_toast);
-    lv_obj_set_size(s_toast, 152, 36);
-    lv_obj_set_pos(s_toast, (240 - 152) / 2, 174);
-    lv_obj_set_style_radius(s_toast, 14, 0);
-    lv_obj_set_style_bg_color(s_toast, lv_color_hex(0x0c1018), 0);
-    lv_obj_set_style_bg_opa(s_toast, LV_OPA_80, 0);
-    lv_obj_set_style_border_width(s_toast, 1, 0);
-    lv_obj_set_style_border_color(s_toast, lv_color_hex(0x1db954), 0);
-    lv_obj_set_style_border_opa(s_toast, LV_OPA_80, 0);
-    lv_obj_set_scrollable(s_toast, false);
-    lv_obj_set_clickable(s_toast, false);
-    lv_obj_set_hidden(s_toast, true);
-
-    s_toast_title = lv_label_create(s_toast);
-    lv_obj_set_width(s_toast_title, 138);
-    lv_label_set_long_mode(s_toast_title, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_style_text_font(s_toast_title, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_toast_title, lv_color_white(), 0);
-    lv_obj_set_style_text_align(s_toast_title, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_toast_title, LV_ALIGN_TOP_MID, 0, 3);
-    lv_label_set_text(s_toast_title, "");
-
-    s_toast_artist = lv_label_create(s_toast);
-    lv_obj_set_width(s_toast_artist, 138);
-    lv_label_set_long_mode(s_toast_artist, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_style_text_font(s_toast_artist, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_toast_artist, lv_color_hex(0x8be9fd), 0);
-    lv_obj_set_style_text_align(s_toast_artist, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_toast_artist, LV_ALIGN_BOTTOM_MID, 0, -2);
-    lv_label_set_text(s_toast_artist, "");
+    s_title = track_label(scr, &lv_font_montserrat_20, 172, 170);
+    s_artist = track_label(scr, &lv_font_montserrat_14, 198, 130);
 
     s_charge = edge_arc(scr, lv_color_hex(0xbff6ff), 4);
     lv_arc_set_rotation(s_charge, 270);
@@ -449,22 +463,15 @@ static void render_eye(int i, const pet_pose_t *p, bool color_changed)
     if (h < 5) h = 5;
 
     const int cx = CX + (i == 0 ? -p->gap / 2 : p->gap / 2) + p->look_x + p->shake_x;
-    const int cy = CY + p->look_y + p->face_y;
+    const int cy = CY - s_lift + p->look_y + p->face_y;
     const int x = cx - w / 2;
     const int y = cy - h / 2;
-    const int radius = (w < h ? w : h) * 2 / 5;
+    const int radius = (w < h ? w : h) / 2;
 
     const bool size_changed = w != e->r_eye.w || h != e->r_eye.h;
-    place(e->glow, &e->r_glow, x - GLOW, y - GLOW, w + 2 * GLOW, h + 2 * GLOW);
     place(e->eye, &e->r_eye, x, y, w, h);
-    if (size_changed) {
-        lv_obj_set_style_radius(e->eye, radius, 0);
-        lv_obj_set_style_radius(e->glow, radius + GLOW, 0);
-    }
-    if (color_changed) {
-        lv_obj_set_style_bg_color(e->eye, s_color, 0);
-        lv_obj_set_style_bg_color(e->glow, s_color, 0);
-    }
+    if (size_changed) lv_obj_set_style_radius(e->eye, radius, 0);
+    if (color_changed) lv_obj_set_style_bg_color(e->eye, s_color, 0);
 
     // Lids are children of the eye: coordinates are relative to it.
     const int top = p->lid_top * h / 100;
@@ -474,15 +481,135 @@ static void render_eye(int i, const pet_pose_t *p, bool color_changed)
     const int bw = w * 3 / 2;
     place(e->lid_bottom, &e->r_bottom, (w - bw) / 2, h - bottom, bottom > 0 ? bw : 0, bottom > 0 ? h * 5 / 4 : 0);
 
-    const int s = w / 6 < 6 ? 6 : w / 6;
-    const bool shine = h >= 24 && p->lid_top < 30;
-    place(e->shine, &e->r_shine, w / 5, h / 6, shine ? s : 0, shine ? s : 0);
+    // The pupil leads the gaze a little; it hides behind a smiling eye.
+    const bool open = h >= 24 && p->lid_bottom < 30;
+    const int pw = w * 13 / 20, ph = h_full * 3 / 5;
+    const int px = (w - pw) / 2 + p->look_x / 4, py = (h - ph) / 2 + 3 + p->look_y / 4;
+    place(e->pupil, &e->r_pupil, px, py, open ? pw : 0, open ? ph : 0);
+    const bool shine = open && p->lid_top < 30;
+    place(e->shine, &e->r_shine, px + pw / 5, py + ph / 6, shine ? 8 : 0, shine ? 8 : 0);
 
-    // Blush under each eye, a bit toward the outside.
-    const int show_cheek = p->cheeks >= 8;
-    const int chx = cx - 14 + (i == 0 ? -10 : 10);
-    const int chy = CY + p->look_y + p->face_y + h_full / 2 + 4;
-    place(e->cheek, &e->r_cheek, chx, chy, show_cheek ? 28 : 0, show_cheek ? 12 : 0);
+    // Freckles, a bit toward the outside.
+    place(e->cheek, &e->r_cheek, cx - 9 + (i == 0 ? -16 : 16), cy + 29, 19, 9);
+}
+
+// The mouth is a piece of a circle: its angles and size make the expression.
+static void render_mouth(const pet_pose_t *p, bool color_changed)
+{
+    static int last = -1;
+    static const struct { uint8_t size; int16_t from, to; int8_t dy; } k_mouths[] = {
+        [PET_MOUTH_SMILE] = {18, 40, 140, 22},
+        [PET_MOUTH_GRIN]  = {26, 25, 155, 20},
+        [PET_MOUTH_OH]    = {14, 0, 360, 33},
+        [PET_MOUTH_POUT]  = {20, 225, 315, 34},
+    };
+    const int m = p->mouth <= PET_MOUTH_POUT ? p->mouth : PET_MOUTH_SMILE;
+    const int size = k_mouths[m].size;
+    if (m != last) {
+        lv_arc_set_angles(s_mouth, (uint32_t)k_mouths[m].from, (uint32_t)k_mouths[m].to);
+        last = m;
+    }
+    if (color_changed) lv_obj_set_style_arc_color(s_mouth, s_color, LV_PART_INDICATOR);
+    place(s_mouth, &s_r_mouth, CX - size / 2 + p->look_x + p->shake_x,
+          CY - s_lift + p->look_y + p->face_y + k_mouths[m].dy, size, size);
+}
+
+// ---------- headphones ----------
+
+// Album colours can be nearly black: lift them so they still read on the screen.
+static lv_color_t readable(uint32_t rgb)
+{
+    int r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, b = rgb & 0xff;
+    const int top = LV_MAX(r, LV_MAX(g, b));
+    if (top < 24) return lv_color_hex(0xe2603f);
+    if (top < 190) {
+        r = r * 190 / top;
+        g = g * 190 / top;
+        b = b * 190 / top;
+    }
+    return lv_color_make((uint8_t)r, (uint8_t)g, (uint8_t)b);
+}
+
+static void render_headphones(const pet_pose_t *t, const pet_world_t *w)
+{
+    static bool tinted;
+    const bool on = t->headphones && t->digits == 0;
+    const int32_t target = on ? 0 : PHONES_UP * 256;
+    for (int k = 0; k < 2; k++) {   // two spring steps per frame
+        s_phones_v += (target - s_phones_y) * 3 / 100;
+        s_phones_v = s_phones_v * 8 / 10;
+        s_phones_y += s_phones_v;
+    }
+    if (LV_ABS(target - s_phones_y) < 256 && LV_ABS(s_phones_v) < 64) {
+        s_phones_y = target;
+        s_phones_v = 0;
+    }
+
+    const lv_color_t want = readable(w->music_color ? w->music_color : 0x1db954);
+    lv_color_t c = tinted ? lv_color_mix(want, s_phones_color, 60) : want;
+    if (tinted && lv_color_eq(c, s_phones_color)) c = want;
+    if (on && (!tinted || !lv_color_eq(c, s_phones_color))) {
+        s_phones_color = c;
+        tinted = true;
+        for (int i = 0; i < BAND_SLICES; i++) glow_set(s_band[i], c, LV_OPA_COVER);
+        glow_set(s_pompom[0], c, LV_OPA_COVER);
+        glow_set(s_pompom[1], c, LV_OPA_COVER);
+    }
+
+    const int y = s_phones_y / 256 - s_lift + t->face_y;
+    const bool visible = tinted && s_phones_y > (PHONES_UP + 12) * 256;
+    const int x = s_cur.look_x / 2 + t->shake_x;
+    for (int i = 0; i < BAND_SLICES; i++) {
+        const glow_slice_t *b = &k_band_slices[i];
+        place(s_band[i], &s_r_band[i], CX - BAND_W / 2 + b->x + x, 23 + b->y + y, visible ? b->w : 0, visible ? b->h : 0);
+    }
+    for (int i = 0; i < 2; i++) {
+        // The side it leans to dips a little.
+        const int dip = (i == 0 ? -s_cur.look_x : s_cur.look_x) / 4;
+        place(s_pompom[i], &s_r_pompom[i], CX + (i == 0 ? -88 : 88) - POMPOM_W / 2 + x,
+              CY + 4 - POMPOM_H / 2 + y + dip, visible ? POMPOM_W : 0, visible ? POMPOM_H : 0);
+    }
+}
+
+// ---------- title and artist ----------
+
+bool pet_face_show_track(void)
+{
+    world_music_t m;
+    world_get_music(&m);
+    if (m.state == MUSIC_NONE || !m.title[0]) return false;
+    lv_label_set_text(s_title, m.title);
+    lv_label_set_text(s_artist, m.artist[0] ? m.artist : "Spotify");
+    lv_obj_set_style_text_color(s_artist, lv_color_mix(readable(m.color ? m.color : 0x1db954), lv_color_white(), 150), 0);
+    s_track_start = s_now ? s_now : 1;
+    return true;
+}
+
+static void render_track(const pet_pose_t *t, const pet_world_t *w)
+{
+    const bool busy = t->zzz || t->digits > 0 || t->charge > 0;
+    if (w->music_seq != 0 && w->music_seq != s_track_seq && !busy &&
+        (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST)) {
+        s_track_seq = w->music_seq;
+        pet_face_show_track();
+    }
+    int opa = 0;
+    if (busy) s_track_start = 0;
+    if (s_track_start != 0) {
+        const uint32_t e = s_now - s_track_start;
+        if (e < 250) opa = (int)(e * 255 / 250);
+        else if (e < TRACK_MS - 350) opa = 255;
+        else if (e < TRACK_MS) opa = (int)((TRACK_MS - e) * 255 / 350);
+        else s_track_start = 0;
+    }
+    if (opa != s_track_opa) {
+        s_track_opa = opa;
+        set_hidden(s_title, opa <= 0);
+        set_hidden(s_artist, opa <= 0);
+        lv_obj_set_style_text_opa(s_title, (lv_opa_t)opa, 0);
+        lv_obj_set_style_text_opa(s_artist, (lv_opa_t)opa, 0);
+    }
+    s_lift = ease(s_lift, s_track_start != 0 ? TRACK_LIFT : 0);
 }
 
 static void render_zzz(bool on, uint32_t now)
@@ -577,7 +704,7 @@ static void render_fx(const pet_pose_t *t, const pet_world_t *w, uint32_t now, u
         }
     }
     if (redraw) {
-        const lv_area_t a = {CX - 52 - 36, CY - 32, CX + 52 + 36, CY + 32};
+        const lv_area_t a = {CX - 52 - 36, TIME_CY - 32, CX + 52 + 36, TIME_CY + 32};
         invalidate_box(&a);
     }
     // The eyes make way for the digits.
@@ -585,48 +712,10 @@ static void render_fx(const pet_pose_t *t, const pet_world_t *w, uint32_t now, u
     if (hide != s_eyes_hidden) {
         for (int i = 0; i < 2; i++) {
             set_hidden(s_eyes[i].eye, hide);
-            set_hidden(s_eyes[i].glow, hide);
-            if (hide) set_hidden(s_eyes[i].cheek, true);
-            s_eyes[i].r_eye = s_eyes[i].r_glow = s_eyes[i].r_cheek = (rect_t){0};
+            set_hidden(s_eyes[i].cheek, hide);
         }
+        set_hidden(s_mouth, hide);
         s_eyes_hidden = hide;
-    }
-
-    // Track-change toast at the bottom of the companion face.
-    if (w->music_seq != 0 && w->music_seq != s_toast_seq &&
-        (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST) && !t->zzz) {
-        s_toast_seq = w->music_seq;
-        world_music_t m;
-        world_get_music(&m);
-        if (m.title[0]) {
-            const uint32_t col = m.color ? m.color : 0x1db954;
-            lv_label_set_text(s_toast_title, m.title);
-            lv_label_set_text(s_toast_artist, m.artist[0] ? m.artist : "Spotify");
-            lv_obj_set_style_border_color(s_toast, lv_color_hex(col), 0);
-            lv_obj_set_style_text_color(s_toast_artist,
-                                        lv_color_mix(lv_color_hex(col), lv_color_white(), 160), 0);
-            s_toast_start = now ? now : 1;
-        }
-    }
-    int toast_opa = 0;
-    if (s_toast_start != 0 && !t->zzz && t->digits == 0 && t->charge == 0) {
-        const uint32_t elapsed = now - s_toast_start;
-        if (elapsed < 250) toast_opa = (int)(elapsed * 255 / 250);
-        else if (elapsed < 4150) toast_opa = 255;
-        else if (elapsed < 4500) toast_opa = (int)((4500 - elapsed) * 255 / 350);
-        else s_toast_start = 0;
-    } else if (t->zzz || t->digits > 0 || t->charge > 0) {
-        s_toast_start = 0;
-    }
-    if (toast_opa != s_toast_opa) {
-        s_toast_opa = toast_opa;
-        set_hidden(s_toast, toast_opa <= 0);
-        if (toast_opa > 0) {
-            lv_obj_set_style_bg_opa(s_toast, (lv_opa_t)(toast_opa * 220 / 255), 0);
-            lv_obj_set_style_border_opa(s_toast, (lv_opa_t)(toast_opa * 200 / 255), 0);
-            lv_obj_set_style_text_opa(s_toast_title, (lv_opa_t)toast_opa, 0);
-            lv_obj_set_style_text_opa(s_toast_artist, (lv_opa_t)toast_opa, 0);
-        }
     }
 
     // Hold gauge.
@@ -679,6 +768,7 @@ void pet_face_render(const pet_pose_t *t, uint32_t now_ms, const pet_world_t *wo
     s_cur.face_y = t->face_y;
     s_cur.shake_x = t->shake_x;
     s_cur.zzz = t->zzz;
+    s_cur.mouth = t->mouth;
 
     // Fade the colour ~35% per frame, then snap the last step.
     const lv_color_t target = lv_color_hex(t->color);
@@ -690,13 +780,18 @@ void pet_face_render(const pet_pose_t *t, uint32_t now_ms, const pet_world_t *wo
     render_horizon(world, now_ms);
     render_halo(t);
     render_fx(t, world, now_ms, dt);
+    render_track(t, world);
+    render_headphones(t, world);
     if (!s_eyes_hidden) {
         render_eye(0, &s_cur, color_changed);
         render_eye(1, &s_cur, color_changed);
-        if (s_cur.cheeks != s_cheeks) {
+        render_mouth(&s_cur, color_changed);
+        if (s_cur.cheeks != s_cheeks || first) {
             s_cheeks = s_cur.cheeks;
-            lv_obj_set_style_bg_opa(s_eyes[0].cheek, s_cheeks, 0);
-            lv_obj_set_style_bg_opa(s_eyes[1].cheek, s_cheeks, 0);
+            const lv_opa_t opa = (lv_opa_t)(120 + s_cheeks * 135 / 255);
+            for (int i = 0; i < 2; i++) {
+                for (int k = 0; k < FRECKLES; k++) lv_obj_set_style_bg_opa(s_eyes[i].freckle[k], opa, 0);
+            }
         }
     }
     render_zzz(s_cur.zzz, now_ms);

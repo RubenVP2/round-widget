@@ -63,5 +63,5 @@ void app_main(void)
     ESP_ERROR_CHECK(button_init(on_button));
     console_init();
     if (spotify_init() != ESP_OK) ESP_LOGE(TAG, "spotify task unavailable");
-    ESP_LOGI(TAG, "ready: click = pet, double click = next face, hold = purr, hold 2 s = sleep/wake");
+    ESP_LOGI(TAG, "ready: click = pet, double click = track or time, hold = purr, hold 2 s = sleep/wake");
 }

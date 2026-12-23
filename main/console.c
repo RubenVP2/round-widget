@@ -399,7 +399,6 @@ static void print_help(const char *id)
            "  spotify status | auth <client_id> <refresh_token> | poll | clear\n"
            "  music status | play <track|podcast> <title> <artist> [dur_s] [prog_s] [#RRGGBB] | pause | off\n"
            "  sneeze | yawn | clock | sleep | wink | scene <name>\n"
-           "  face [next|prev|<name>|<index>]\n"
            "  btn click|double|hold [ms]|hold_start|hold_end|long\n"
            "  audio snap | stream on [hz]|off | cfg get|set <k> <v>...|save|reset\n"
            "  led auto|off|<#RRGGBB>|<r> <g> <b>\n"
@@ -431,13 +430,13 @@ static void cmd_status(const char *id)
     world_music_t mus;
     world_get_music(&mus);
 
-    proto_printf("@OK %s%s{\"face\":\"%s\",\"face_index\":%d,\"mood\":\"%s\",\"act\":\"%s\","
+    proto_printf("@OK %s%s{\"mood\":\"%s\",\"act\":\"%s\","
                  "\"time\":%s,\"weather\":\"%s\",\"net\":\"%s\",\"music\":\"%s\","
                  "\"led_override\":%s,\"led_rgb\":\"#%06lx\","
                  "\"level\":%d,\"avg\":%d,\"kind\":\"%s\",\"centroid\":%d,\"tonal\":%d,"
                  "\"pitch_hz\":%d,\"angle\":%d,\"glow\":%d,\"heap\":%lu,\"uptime_ms\":%lu}\n",
                  id ? id : "", (id && *id) ? " " : "",
-                 st.face_name, st.face_index, st.mood, st.act,
+                 st.mood, st.act,
                  time_str, world_weather_name(), world_net_name(), world_music_state_name(mus.state),
                  led_ov ? "true" : "false", (unsigned long)led_rgb,
                  st.level, st.avg, st.sound_kind, st.centroid, st.tonal,
@@ -1010,32 +1009,6 @@ static void run_line(char *line)
         } else {
             send_err(id, "bad_arg", "unknown scene");
         }
-    } else if (strcmp(cmd, "face") == 0) {
-        char *arg = strtok_r(NULL, " \t", &saveptr);
-        if (!display_lock()) {
-            send_err(id, "busy", "display lock failed");
-            return;
-        }
-        bool ok = true;
-        if (!arg || strcmp(arg, "next") == 0) {
-            ui_double_click();
-        } else if (strcmp(arg, "prev") == 0) {
-            ui_prev_face();
-        } else {
-            const int idx = ui_face_find(arg);
-            if (idx >= 0) ui_set_face(idx);
-            else ok = false;
-        }
-        ui_status_t st;
-        ui_get_status(&st);
-        display_unlock();
-        if (!ok) {
-            send_err(id, "bad_arg", "unknown face");
-            return;
-        }
-        char body[64];
-        snprintf(body, sizeof(body), "{\"face\":\"%s\",\"face_index\":%d}", st.face_name, st.face_index);
-        send_ok(id, body);
     } else if (strcmp(cmd, "btn") == 0) {
         char *arg = strtok_r(NULL, " \t", &saveptr);
         if (!arg) {

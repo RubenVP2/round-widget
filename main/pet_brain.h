@@ -46,6 +46,8 @@ typedef struct {
     uint32_t music_seq;      // incremented when track/episode changes
 } pet_world_t;
 
+typedef enum { PET_MOUTH_SMILE, PET_MOUTH_GRIN, PET_MOUTH_OH, PET_MOUTH_POUT } pet_mouth_t;
+
 #define PET_BLINK_SAME 255
 #define PET_CONTOUR_MAX 48   // per-eye blink: follow the shared blink
 
@@ -60,8 +62,10 @@ typedef struct {
     uint8_t lid_bottom;               // % hidden from the bottom by a curve (happy "^ ^")
     uint8_t blink;                    // % closed by a blink
     uint8_t blink_l, blink_r;         // per eye, or PET_BLINK_SAME (a wink)
-    uint8_t cheeks;                   // blush opacity 0..255
+    uint8_t cheeks;                   // how much the freckles light up, 0..255
     uint8_t left_scale, right_scale;  // % size of each eye (curious look)
+    uint8_t mouth;                    // pet_mouth_t
+    uint8_t headphones;               // 1 = music is on: the headphones are on its head
     uint8_t zzz;                      // 1 = sleeping, show floating z's
     uint8_t digits;                   // 0..100: how far the eyes have turned into the time
     uint8_t charge;                   // 0..100: button-hold gauge on the edge, 0 = hidden

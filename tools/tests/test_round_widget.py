@@ -43,8 +43,6 @@ class MockSerial:
         self.is_open = True
         self._rx: queue.Queue[bytes] = queue.Queue()
         self.weather = "clear"
-        self.face = 0
-        self.faces = ["companion", "halo", "eye", "clock", "spectrum", "orbits", "orb", "music"]
         self.wifi_ssid = ""
         self.spotify_cid = ""
         self.music_state = "none"
@@ -106,20 +104,13 @@ class MockSerial:
 
         if op == "status":
             self._push(
-                f'@OK {prefix}{{"face":"{self.faces[self.face]}","face_index":{self.face},'
-                f'"mood":"idle","weather":"{self.weather}","net":"none","heap":115200}}'
+                f'@OK {prefix}{{"mood":"idle","weather":"{self.weather}","net":"none","heap":115200}}'
             )
         elif op == "weather" and len(tokens) == 2:
             self.weather = tokens[1]
             self._push(f'@OK {prefix}{{"weather":"{self.weather}"}}')
         elif op == "time" and len(tokens) == 2:
             self._push(f'@OK {prefix}{{"time":"{tokens[1]}"}}')
-        elif op == "face":
-            if len(tokens) > 1 and tokens[1].isdigit():
-                self.face = int(tokens[1]) % len(self.faces)
-            else:
-                self.face = (self.face + 1) % len(self.faces)
-            self._push(f'@OK {prefix}{{"face":"{self.faces[self.face]}","face_index":{self.face}}}')
         elif op in ("sneeze", "yawn", "clock", "sleep", "wink", "scene"):
             sc = tokens[1] if op == "scene" and len(tokens) > 1 else op
             self._push(f'@EVT {{"t":1000,"type":"scene","name":"{sc}"}}')
@@ -302,7 +293,7 @@ class DeviceAndServerTests(unittest.TestCase):
     def test_device_client_commands_and_screenshot(self) -> None:
         with DeviceClient("MOCK", serial_factory=lambda p, b: MockSerial(p, b)) as dev:
             st = dev.command("status")
-            self.assertEqual(st["face"], "companion")
+            self.assertEqual(st["mood"], "idle")
             res = dev.command("weather rain")
             self.assertEqual(res["weather"], "rain")
             cfg = dev.command("audio cfg set whistle_tonal 610")
@@ -351,7 +342,7 @@ class DeviceAndServerTests(unittest.TestCase):
                     {
                         "name": "jtest",
                         "steps": [
-                            {"at": 0.0, "cmd": "face 2"},
+                            {"at": 0.0, "cmd": "scene wink"},
                             {"at": 0.01, "screenshot": "s2.png", "round": False},
                         ],
                     }
@@ -394,7 +385,7 @@ class DeviceAndServerTests(unittest.TestCase):
                 self.assertIn("round-widget", html)
 
             st = proxy.command("status")
-            self.assertEqual(st["face"], "companion")
+            self.assertEqual(st["mood"], "idle")
 
             png, meta = proxy.screenshot(round_mask=True)
             self.assertEqual(meta["strips"], 120)
@@ -506,7 +497,7 @@ class SpotifyAndProvisioningTests(unittest.TestCase):
             tok_srv.shutdown()
             tok_srv.server_close()
 
-    def test_wifi_spotify_music_and_face_commands(self) -> None:
+    def test_wifi_spotify_and_music_commands(self) -> None:
         with DeviceClient("MOCK", serial_factory=lambda p, b: MockSerial(p, b)) as dev:
             w1 = dev.command('wifi set "My WiFi" "secret123"')
             self.assertTrue(w1["configured"])
@@ -523,12 +514,6 @@ class SpotifyAndProvisioningTests(unittest.TestCase):
             m1 = dev.command('music play track "Instant Crush" "Daft Punk" 337 42 #3fe6ff')
             self.assertEqual(m1["state"], "track")
             self.assertEqual(m1["title"], "Instant Crush")
-
-            f7 = dev.command("face music")
-            # MockSerial accepts numeric index or next; verify index 7 via numeric switch:
-            f7 = dev.command("face 7")
-            self.assertEqual(f7["face"], "music")
-            self.assertEqual(f7["face_index"], 7)
 
             m2 = dev.command("music pause")
             self.assertEqual(m2["state"], "paused")

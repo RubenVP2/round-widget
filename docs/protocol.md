@@ -21,7 +21,7 @@
 |---|---|
 | `help` | Print command summary and return `@OK` |
 | `ping` | Health check with `uptime_ms` |
-| `status` | Snapshot of face, mood, world, LED override, audio metrics, free heap |
+| `status` | Snapshot of mood, music, world, LED override, audio metrics, free heap |
 | `time HH:MM[:SS]` | Set local time |
 | `weather clear\|rain\|cold\|hot\|storm` | Set weather |
 | `net none\|up\|down` | Set Wi-Fi status |
@@ -29,7 +29,6 @@
 | `spotify status \| auth <client_id> <refresh_token> \| poll \| clear` | Inspect, provision OAuth2 PKCE tokens to NVS, force poll, or clear Spotify sync |
 | `music status \| play <track\|podcast> <title> <artist> [dur_s] [prog_s] [#RRGGBB] \| pause \| off` | Inspect or override Now Playing state (`off` clears override and resumes Spotify polling) |
 | `sneeze \| yawn \| clock \| sleep \| wink` | Play a companion scene (alias: `scene <name>`) |
-| `face [next\|prev\|<name>\|<index>]` | Switch face (`0..7`: `companion`, `halo`, `eye`, `clock`, `spectrum`, `orbits`, `orb`, `music`) |
 | `btn click\|double\|hold [ms]\|hold_start\|hold_end\|long` | Simulate button input |
 | `audio snap` | One-shot audio snapshot with all 24 bands |
 | `audio stream on [hz]\|off` | Toggle continuous `@AUD` frames (`1..25` Hz, default `10`) |

@@ -192,7 +192,7 @@
   </div>
   <div class="meta-row">
     <span class="pill">Mood: <strong id="stMood">-</strong></span>
-    <span class="pill">Face: <strong id="stFace">-</strong></span>
+    <span class="pill">Music: <strong id="stMusic">-</strong></span>
     <span class="pill">Heap: <strong id="stHeap">-</strong></span>
     <button onclick="refreshStatus()">Refresh</button>
     <button class="danger" onclick="shutdownServer()">Stop Server</button>
@@ -220,22 +220,12 @@
     </section>
 
     <section>
-      <h2>Button &amp; Faces</h2>
+      <h2>Button</h2>
       <div class="row">
         <button onclick="sendCmd('btn click')">Click</button>
         <button onclick="sendCmd('btn double')">Double Click</button>
         <button id="holdBtn" class="btn-hold primary">Hold (Purr)</button>
         <button onclick="sendCmd('btn long')">Long Press</button>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <button onclick="sendCmd('face 0')">companion</button>
-        <button onclick="sendCmd('face 1')">halo</button>
-        <button onclick="sendCmd('face 2')">eye</button>
-        <button onclick="sendCmd('face 3')">clock</button>
-        <button onclick="sendCmd('face 4')">spectrum</button>
-        <button onclick="sendCmd('face 5')">orbits</button>
-        <button onclick="sendCmd('face 6')">orb</button>
-        <button onclick="sendCmd('face 7')">music</button>
       </div>
     </section>
 
@@ -331,7 +321,7 @@
       </h2>
       <div id="logBox" class="grow"></div>
       <form class="row" style="margin-top:10px;" onsubmit="submitRawCmd(event)">
-        <input type="text" id="rawCmd" class="grow" placeholder="Type console command (e.g. status, weather storm, face 2)">
+        <input type="text" id="rawCmd" class="grow" placeholder="Type console command (e.g. status, weather storm, scene wink)">
         <button class="primary" type="submit">Send</button>
       </form>
     </section>
@@ -430,7 +420,7 @@ async function sendCmd(cmd) {
       body: JSON.stringify({ cmd })
     });
     appendLog("cmd", `> ${cmd} => ${JSON.stringify(data)}`);
-    if (cmd.startsWith("face") || cmd.startsWith("btn") || cmd.startsWith("scene")) {
+    if (cmd.startsWith("btn") || cmd.startsWith("scene")) {
       refreshStatus();
     }
     return data;
@@ -449,7 +439,7 @@ async function refreshStatus() {
     if (!hRes.connected) return;
     const st = await apiJson("/api/status");
     document.getElementById("stMood").textContent = st.mood + (st.act && st.act !== "-" ? ` (${st.act})` : "");
-    document.getElementById("stFace").textContent = `${st.face_index}:${st.face}`;
+    document.getElementById("stMusic").textContent = st.music || "none";
     document.getElementById("stHeap").textContent = `${Math.round((st.heap || 0) / 1024)} KB`;
   } catch (err) {
     document.getElementById("connDot").className = "dot err";

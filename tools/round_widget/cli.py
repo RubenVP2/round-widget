@@ -97,10 +97,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_scene = sub.add_parser("scene", parents=[common], help="Trigger a companion scene")
     p_scene.add_argument("name", choices=["sneeze", "yawn", "clock", "sleep", "wink"])
 
-    # face
-    p_face = sub.add_parser("face", parents=[common], help="Switch or query face")
-    p_face.add_argument("target", nargs="?", default="next", help="next, prev, face name, or 0..7")
-
     # wifi
     p_wifi = sub.add_parser("wifi", parents=[common], help="Configure Wi-Fi STA credentials on the device")
     sub_wifi = p_wifi.add_subparsers(dest="wifi_cmd", required=True)
@@ -315,10 +311,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             if cmd == "scene":
                 _print_result(client.command(f"scene {args.name}"), as_json)
-                return 0
-
-            if cmd == "face":
-                _print_result(client.command(f"face {args.target}"), as_json)
                 return 0
 
             if cmd == "wifi":

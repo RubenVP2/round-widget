@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compagnon et musique</title>
+<style>
+:root{--bg:#efe6d6;--ink:#2d2620;--soft:#6b5d50;--card:#fbf6ec;--line:#d8cab4;--teal:#1f6f66}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;min-height:100vh}
+main{max-width:980px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:minmax(0,480px) minmax(260px,1fr);gap:36px;align-items:center}
+h1{font-size:26px;line-height:1.15;margin:0 0 6px}
+p{margin:0 0 18px;color:var(--soft)}
+.dev{background:#c9a878;border-radius:50%;padding:5.5%;box-shadow:0 10px 22px rgb(0 0 0 / .18)}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:50%;background:#000;cursor:pointer;touch-action:manipulation}
+fieldset{border:0;padding:0;margin:0 0 18px}
+legend{font-weight:650;padding:0;margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+#state{min-height:1.5em;color:var(--ink)}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:22px}.dev{max-width:400px;margin:auto;width:100%}}
+</style>
+</head>
+<body>
+<main>
+<div class="dev"><canvas id="c" width="480" height="480" role="img" aria-label="Écran rond du compagnon"></canvas></div>
+<section>
+<h1>Le compagnon écoute la musique</h1>
+<p>Clique sur l'écran pour le caresser, double-clique pour voir le morceau.</p>
+<fieldset><legend>Musique</legend><div class="row" id="mode">
+<button data-v="none">Silence</button><button data-v="track">Morceau</button><button data-v="podcast">Podcast</button></div></fieldset>
+<fieldset><legend>Casque</legend><div class="row" id="style">
+<button data-v="shell">Coques</button><button data-v="pompom">Pompons</button><button data-v="buds">Écouteurs</button></div></fieldset>
+<fieldset><legend>Essayer</legend><div class="row">
+<button id="next">Morceau suivant</button><button id="title">Double-clic</button><button id="pet">Caresse</button></div></fieldset>
+<p id="state" role="status"></p>
+</section>
+</main>
+<script>
+// Simulates the 240x240 round screen. Tracks and artists are invented.
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TRACKS=[['Nuit de papier','Les Plieurs','#e2603f',560],['Soleil en boîte','Carton Club','#e8a93a',470],['Marée basse','Ondes Courtes','#3aa394',640],['Velours prune','Petite Veille','#a0568f',520]];
+const CREAM='#ffe7bd',CORAL='#f08a6c';
+const S={mode:'track',style:'shell',i:0,drop:-230,v:0,close:0,title:0,titleT:0,pet:0,petT:0,beat:0,side:1,sway:0,hop:0,hv:0,col:[226,96,63],blink:0,nextBlink:1800,look:0,lookT:0,nextLook:1200};
+const lerp=(a,b,t)=>a+(b-a)*t,hex=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
+const rgb=(c,m=1)=>`rgb(${c.map(x=>Math.max(0,Math.min(255,Math.round(x*m)))).join(',')})`;
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,Math.max(0,Math.min(r,w/2,h/2)))}
+
+function eye(x,y,open,happy){
+  g.strokeStyle=g.fillStyle=CREAM;
+  if(happy>.5){ // closed, content
+    g.lineWidth=8;g.lineCap='round';g.beginPath();g.arc(x,y+10,16,Math.PI*1.12,Math.PI*1.88);g.stroke();return}
+  const h=Math.max(6,46*open*(1-happy*1.4));
+  rr(x,y,34,h,17);g.fill();
+  if(h>24){ // big soft pupil with a sparkle: a look of its own
+    g.save();rr(x,y,34,h,17);g.clip();
+    g.fillStyle='#5b3423';g.beginPath();g.ellipse(x+S.look*.5,y+4,11,14,0,0,7);g.fill();
+    g.fillStyle='#fff6e2';g.beginPath();g.arc(x+S.look*.5-4,y-2,4,0,7);g.fill();g.restore()}
+}
+function phones(dy){
+  const c=rgb(S.col),d=rgb(S.col,.6),l=rgb(S.col.map(x=>lerp(x,255,.35)));
+  g.save();g.translate(0,dy);
+  if(S.style==='buds'){
+    for(const s of[-1,1]){const x=120+s*80;
+      g.strokeStyle=d;g.lineWidth=4;g.lineCap='round';g.beginPath();g.moveTo(x,128);g.quadraticCurveTo(x-s*2,176,120+s*36,204);g.stroke();
+      g.fillStyle=c;g.beginPath();g.arc(x,120,13,0,7);g.fill();g.fillStyle=l;g.beginPath();g.arc(x+s*3,116,4,0,7);g.fill()}
+    g.restore();return}
+  g.strokeStyle=d;g.lineWidth=13;g.lineCap='round';g.beginPath();g.arc(120,118,88,Math.PI*1.03,Math.PI*1.97);g.stroke();
+  g.strokeStyle=c;g.lineWidth=7;g.beginPath();g.arc(120,118,89,Math.PI*1.1,Math.PI*1.9);g.stroke();
+  for(const s of[-1,1]){const x=120+s*88;
+    if(S.style==='pompom'){
+      g.fillStyle=c;for(let k=0;k<11;k++){const a=k/11*Math.PI*2;g.beginPath();g.arc(x+Math.cos(a)*15,122+Math.sin(a)*17,8,0,7);g.fill()}
+      g.beginPath();g.arc(x,122,17,0,7);g.fill();g.fillStyle=l;for(const[a,b]of[[-6,-9],[4,-3],[-3,6]]){g.beginPath();g.arc(x+a,122+b,3,0,7);g.fill()}
+    }else{
+      g.fillStyle=d;rr(x-s*8,122,16,50,8);g.fill();g.fillStyle=c;rr(x+s*3,122,24,60,12);g.fill();
+      g.fillStyle=l;rr(x+s*5,122,6,30,3);g.fill()}
+  }
+  g.restore();
+}
+function fit(t,max){while(g.measureText(t).width>max&&t.length>2)t=t.slice(0,-2)+'…';return t}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(50,now-last),k=dt/16.7;last=now;
+  const on=S.mode!=='none',dance=S.mode==='track',T=TRACKS[S.i];
+  // headphones fall on a spring, then lift off
+  if(calm)S.drop=on?0:-230;else{const to=on?0:-230;S.v+=(to-S.drop)*.03*k;S.v*=Math.pow(.8,k);S.drop+=S.v*k}
+  S.col=S.col.map((x,j)=>lerp(x,hex(T[2])[j],.08*k));
+  if(now>S.titleT)S.title=lerp(S.title,0,.16*k);else S.title=lerp(S.title,1,.16*k);
+  S.pet=lerp(S.pet,now<S.petT?1:0,.2*k);
+  if(dance&&now-S.beat>T[3]){S.beat=now;S.side*=-1;if(!calm)S.hv=-1.9}
+  if(S.mode==='podcast'&&now-S.beat>3200){S.beat=now;if(!calm)S.hv=-.9}
+  S.hv+=(-S.hop*.09)*k;S.hv*=Math.pow(.86,k);S.hop+=S.hv*k;
+  S.sway=lerp(S.sway,dance&&!calm?S.side*.075:0,.1*k);
+  const landed=S.drop>-14;
+  S.close=lerp(S.close,(dance&&landed&&S.title<.4)||S.pet>.4?1:0,.18*k);
+  if(now>S.nextBlink){S.blink=now;S.nextBlink=now+2200+Math.random()*2800}
+  if(now>S.nextLook){S.lookT=(Math.random()*2-1)*12;S.nextLook=now+1300+Math.random()*2200}
+  S.look=lerp(S.look,S.title>.4?0:S.lookT,.14*k);
+  const b=now-S.blink,open=b<150?Math.abs(b-75)/75:1;
+
+  g.setTransform(2,0,0,2,0,0);g.fillStyle='#000';g.fillRect(0,0,240,240);
+  g.save();const up=-S.title*24;
+  g.translate(120,190);g.rotate(S.sway);g.translate(-120,-190);g.translate(0,S.hop+up);
+  phones(S.drop);
+  const x=S.look*.5,y=118;
+  eye(120-30+x,y,open,S.close);eye(120+30+x,y,open,S.close);
+  g.fillStyle=CORAL;for(const s of[-1,1])for(const[a,q]of[[0,0],[7,4],[-7,4]]){g.globalAlpha=.55+.45*Math.max(S.pet,S.close*.7);g.beginPath();g.arc(120+s*47+a+x,150+q,2.6,0,7);g.fill()}
+  g.globalAlpha=1;g.strokeStyle=CREAM;g.lineWidth=4;g.lineCap='round';g.beginPath();
+  const mw=6+S.close*4;g.moveTo(120-mw+x,151);g.quadraticCurveTo(120+x,157+S.close*5,120+mw+x,151);g.stroke();
+  g.restore();
+  if(S.title>.02){
+    g.globalAlpha=S.title;g.textAlign='center';
+    g.fillStyle='#fff';g.font='600 18px system-ui,sans-serif';g.fillText(fit(on?(S.mode==='podcast'?'Histoires du soir':T[0]):new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),164),120,184);
+    if(on){g.fillStyle=rgb(S.col.map(x=>lerp(x,255,.4)));g.font='500 14px system-ui,sans-serif';g.fillText(fit(S.mode==='podcast'?'Radio Veilleuse':T[1],130),120,204)}
+    g.globalAlpha=1}
+  requestAnimationFrame(frame);
+}
+const say=t=>document.getElementById('state').textContent=t;
+function sync(){for(const id of['mode','style'])for(const b of document.getElementById(id).children)b.setAttribute('aria-pressed',b.dataset.v===S[id])}
+const showTitle=()=>{S.titleT=performance.now()+4200;S.petT=0;say(S.mode==='none'?"Sans musique, il donne l'heure.":'Il montre ce qui passe.')};
+const pet=()=>{S.petT=performance.now()+1300;say('Il adore ça.')};
+document.getElementById('mode').onclick=e=>{const v=e.target.dataset.v;if(!v)return;S.mode=v;S.titleT=0;sync();say({none:'Le casque remonte, il regarde autour de lui.',track:'Le casque descend, il ferme les yeux et se balance.',podcast:'Il écoute les yeux ouverts et hoche la tête.'}[v])};
+document.getElementById('style').onclick=e=>{const v=e.target.dataset.v;if(!v)return;S.style=v;S.drop=-230;S.v=0;sync()};
+document.getElementById('next').onclick=()=>{S.mode='track';S.i=(S.i+1)%TRACKS.length;S.hv=calm?0:-3.4;sync();showTitle();say('Nouveau morceau : le casque change de couleur.')};
+document.getElementById('title').onclick=showTitle;document.getElementById('pet').onclick=pet;
+let tap;cv.onclick=()=>{clearTimeout(tap);tap=setTimeout(pet,260)};cv.ondblclick=()=>{clearTimeout(tap);showTitle()};
+sync();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

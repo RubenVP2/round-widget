@@ -3,6 +3,7 @@
 // Call everything with the display lock held.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "lvgl.h"
 #include "pet_brain.h"
@@ -12,3 +13,6 @@ lv_obj_t *pet_face_create(void);
 
 // Move the face one frame toward `target`.
 void pet_face_render(const pet_pose_t *target, uint32_t now_ms, const pet_world_t *world);
+
+// Show title and artist for a few seconds. False if no track is known.
+bool pet_face_show_track(void);
