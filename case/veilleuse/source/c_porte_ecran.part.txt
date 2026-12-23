@@ -4,9 +4,9 @@ part "Commun : Porte-écran" {
   made by papercraft
   or made by laser
   color "#c9a877"
-  // Entoure le verre de l'écran, collé derrière la façade
-  param verre: length = 35.8 in 34..38 "Diamètre du verre mesuré"
-  sketch plan on xz(-3) { plate = rect(44, 46) - circle(d: verre + 0.6) }
+  // Entoure l'écran, collé derrière la façade ; l'encoche du bas laisse passer le menton et la nappe
+  param verre: length = 35.6 in 34..38 "Largeur de l'écran"
+  sketch plan on xz(-3) { plate = rect(44, 46) - circle(d: verre + 0.6) - rect(18.4, 14, center: [0, -16.5]) }
   plate = extrude(plan, 3)
   frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

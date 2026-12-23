@@ -4,8 +4,8 @@ part "Écran rond" {
   bought
   designation "GC9A01 1,28 pouce"
   color "#15181d"
-  // Verre rond, face avant en y = 0
-  sketch glass_plan on xz(-2) { disc = circle(d: 35.8) }
-  glass = extrude(glass_plan, 2)
+  // Module nu 35,6 x 37,74 x 1,56 mm (plan Midas), menton de la nappe en bas ; face avant en y = 0
+  sketch glass_plan on xz(-1.6) { disc = circle(d: 35.6) + rect(15.4, 8, center: [0, -15.95]) }
+  glass = extrude(glass_plan, 1.6)
   frame base = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

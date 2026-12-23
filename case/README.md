@@ -23,9 +23,11 @@ in French.
 
 ## Before cutting anything
 
-1. **Measure your parts.** The templates assume a 35.8 mm display glass, a 30 x 20 x 5.5 mm speaker and 3 mm
-   corrugated board. The speaker, the glass, the small USB-C board and the push button are assumed sizes, not
-   measured ones; so are the cable lengths.
+1. **Lay your parts on the printed templates.** The display holder is drawn for the usual bare 1.28" GC9A01 module:
+   35.6 mm wide, 37.7 mm tall with the chin where its cable leaves, 1.6 mm thick. That comes from
+   [a datasheet of the same panel type](https://www.farnell.com/datasheets/3799732.pdf), with the same 18-pin cable,
+   not from the kit's vendor. The 30 x 20 x 5.5 mm speaker, the small USB-C board, the push button, the cable lengths
+   and the 3 mm corrugated board are assumptions.
 2. **Print at 100 %**, without "fit to page", and check the 50 mm bar on each sheet with a ruler.
 3. **Test the electronics on the table**, then unplug the battery before assembling.
 
