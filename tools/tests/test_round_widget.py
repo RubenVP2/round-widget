@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import queue
+import shlex
 import struct
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 import urllib.request
 import zlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -19,6 +23,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 from round_widget import demo as demo_mod  # noqa: E402
+from round_widget import spotify_auth as spotify_auth_mod  # noqa: E402
 from round_widget.device import DeviceClient, DeviceError, ProxyClient  # noqa: E402
 from round_widget.protocol import (  # noqa: E402
     ScreenAssembler,
@@ -39,7 +44,12 @@ class MockSerial:
         self._rx: queue.Queue[bytes] = queue.Queue()
         self.weather = "clear"
         self.face = 0
-        self.faces = ["companion", "halo", "eye", "clock", "spectrum", "orbits", "orb"]
+        self.faces = ["companion", "halo", "eye", "clock", "spectrum", "orbits", "orb", "music"]
+        self.wifi_ssid = ""
+        self.spotify_cid = ""
+        self.music_state = "none"
+        self.music_title = ""
+        self.music_artist = ""
         self.cfg = {
             "quiet": 70,
             "onset_level": 250,
@@ -85,7 +95,7 @@ class MockSerial:
             cmd = text
 
         prefix = f"{req_id} " if req_id else ""
-        tokens = cmd.split()
+        tokens = shlex.split(cmd)
         if not tokens:
             self._push(f'@ERR {prefix}{{"code":"bad_cmd","msg":"empty"}}')
             return len(data)
@@ -119,6 +129,65 @@ class MockSerial:
         elif op == "led":
             rgb = tokens[1] if len(tokens) > 1 else "#000000"
             self._push(f'@OK {prefix}{{"override":true,"rgb":"{rgb}"}}')
+        elif op == "wifi":
+            sub = tokens[1] if len(tokens) > 1 else "status"
+            if sub == "status":
+                self._push(
+                    f'@OK {prefix}{{"configured":{str(bool(self.wifi_ssid)).lower()},'
+                    f'"connected":false,"ssid":"{self.wifi_ssid}","ip":"","rssi":0}}'
+                )
+            elif sub == "set" and len(tokens) >= 3:
+                self.wifi_ssid = tokens[2]
+                self._push(f'@OK {prefix}{{"configured":true,"ssid":"{self.wifi_ssid}"}}')
+            elif sub == "clear":
+                self.wifi_ssid = ""
+                self._push(f'@OK {prefix}{{"configured":false}}')
+            else:
+                self._push(f'@ERR {prefix}{{"code":"bad_arg","msg":"bad wifi arg"}}')
+        elif op == "spotify":
+            sub = tokens[1] if len(tokens) > 1 else "status"
+            if sub == "status":
+                self._push(
+                    f'@OK {prefix}{{"configured":{str(bool(self.spotify_cid)).lower()},'
+                    f'"has_token":false,"client_id":"{self.spotify_cid}",'
+                    f'"last_http_status":0,"polls_ok":0,"last_error":""}}'
+                )
+            elif sub == "auth" and len(tokens) >= 4:
+                self.spotify_cid = tokens[2]
+                self._push(f'@OK {prefix}{{"configured":true,"client_id":"{self.spotify_cid}"}}')
+            elif sub == "poll":
+                self._push(f'@OK {prefix}{{"polling":true}}')
+            elif sub == "clear":
+                self.spotify_cid = ""
+                self._push(f'@OK {prefix}{{"configured":false}}')
+            else:
+                self._push(f'@ERR {prefix}{{"code":"bad_arg","msg":"bad spotify arg"}}')
+        elif op == "music":
+            sub = tokens[1] if len(tokens) > 1 else "status"
+            if sub == "status":
+                self._push(
+                    f'@OK {prefix}{{"state":"{self.music_state}","seq":1,"color":"#1db954",'
+                    f'"title":"{self.music_title}","artist":"{self.music_artist}",'
+                    f'"duration_ms":180000,"progress_ms":10000,"manual":true}}'
+                )
+            elif sub == "play" and len(tokens) >= 5:
+                self.music_state = tokens[2]
+                self.music_title = tokens[3]
+                self.music_artist = tokens[4]
+                self._push(
+                    f'@OK {prefix}{{"state":"{self.music_state}","title":"{self.music_title}",'
+                    f'"artist":"{self.music_artist}","color":"#1db954"}}'
+                )
+            elif sub == "pause":
+                self.music_state = "paused"
+                self._push(f'@OK {prefix}{{"state":"paused"}}')
+            elif sub == "off":
+                self.music_state = "none"
+                self.music_title = ""
+                self.music_artist = ""
+                self._push(f'@OK {prefix}{{"state":"none"}}')
+            else:
+                self._push(f'@ERR {prefix}{{"code":"bad_arg","msg":"bad music arg"}}')
         elif op == "sfx":
             self._push(f'@OK {prefix}{{"sfx":"{tokens[1] if len(tokens) > 1 else "chirp"}"}}')
         elif op == "audio":
@@ -354,6 +423,121 @@ class DeviceAndServerTests(unittest.TestCase):
             self.assertTrue(dev.is_open)
         finally:
             srv.stop()
+
+
+class SpotifyAndProvisioningTests(unittest.TestCase):
+    def test_pkce_pair_and_authorize_url(self) -> None:
+        verifier, challenge = spotify_auth_mod.generate_pkce_pair()
+        expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+        self.assertEqual(challenge, expected)
+        url = spotify_auth_mod.build_authorize_url(
+            "cid123",
+            "http://127.0.0.1:8888/callback",
+            challenge,
+            "state456",
+        )
+        parsed = urllib.parse.urlparse(url)
+        qs = urllib.parse.parse_qs(parsed.query)
+        self.assertEqual(qs["client_id"], ["cid123"])
+        self.assertEqual(qs["redirect_uri"], ["http://127.0.0.1:8888/callback"])
+        self.assertEqual(qs["code_challenge_method"], ["S256"])
+        self.assertEqual(qs["code_challenge"], [challenge])
+        self.assertEqual(qs["state"], ["state456"])
+
+    def test_pkce_login_callback_and_token_exchange(self) -> None:
+        captured = {}
+
+        class FakeTokenHandler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args) -> None:  # noqa: A002
+                return
+
+            def do_POST(self) -> None:  # noqa: N802
+                ln = int(self.headers.get("Content-Length", "0"))
+                captured["form"] = urllib.parse.parse_qs(self.rfile.read(ln).decode("utf-8"))
+                body = json.dumps(
+                    {
+                        "access_token": "acc_1",
+                        "refresh_token": "ref_secret_999",
+                        "expires_in": 3600,
+                        "scope": "user-read-currently-playing",
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        tok_srv = HTTPServer(("127.0.0.1", 0), FakeTokenHandler)
+        tok_port = tok_srv.server_address[1]
+        tok_thread = threading.Thread(target=tok_srv.serve_forever, daemon=True)
+        tok_thread.start()
+
+        auth_urls = []
+
+        def fake_log(msg: str) -> None:
+            if msg.startswith("Authorize URL: "):
+                auth_urls.append(msg.split("Authorize URL: ", 1)[1])
+
+        def trigger_callback() -> None:
+            while not auth_urls:
+                threading.Event().wait(0.01)
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(auth_urls[0]).query)
+            cb_url = f"{qs['redirect_uri'][0]}?code=code_abc&state={qs['state'][0]}"
+            with urllib.request.urlopen(cb_url, timeout=2.0) as resp:
+                self.assertEqual(resp.status, 200)
+
+        cb_thread = threading.Thread(target=trigger_callback, daemon=True)
+        cb_thread.start()
+        try:
+            out = spotify_auth_mod.run_pkce_login(
+                client_id="my_cid",
+                callback_port=0,
+                open_browser=False,
+                timeout_s=5.0,
+                token_url=f"http://127.0.0.1:{tok_port}/api/token",
+                log_fn=fake_log,
+            )
+            self.assertEqual(out["client_id"], "my_cid")
+            self.assertEqual(out["refresh_token"], "ref_secret_999")
+            self.assertEqual(captured["form"]["code"], ["code_abc"])
+            self.assertEqual(captured["form"]["grant_type"], ["authorization_code"])
+        finally:
+            tok_srv.shutdown()
+            tok_srv.server_close()
+
+    def test_wifi_spotify_music_and_face_commands(self) -> None:
+        with DeviceClient("MOCK", serial_factory=lambda p, b: MockSerial(p, b)) as dev:
+            w1 = dev.command('wifi set "My WiFi" "secret123"')
+            self.assertTrue(w1["configured"])
+            self.assertEqual(w1["ssid"], "My WiFi")
+            self.assertNotIn("secret123", json.dumps(w1))
+
+            w2 = dev.command("wifi status")
+            self.assertEqual(w2["ssid"], "My WiFi")
+
+            s1 = dev.command("spotify auth cid_abc refresh_tok_xyz")
+            self.assertTrue(s1["configured"])
+            self.assertNotIn("refresh_tok_xyz", json.dumps(s1))
+
+            m1 = dev.command('music play track "Instant Crush" "Daft Punk" 337 42 #3fe6ff')
+            self.assertEqual(m1["state"], "track")
+            self.assertEqual(m1["title"], "Instant Crush")
+
+            f7 = dev.command("face music")
+            # MockSerial accepts numeric index or next; verify index 7 via numeric switch:
+            f7 = dev.command("face 7")
+            self.assertEqual(f7["face"], "music")
+            self.assertEqual(f7["face_index"], 7)
+
+            m2 = dev.command("music pause")
+            self.assertEqual(m2["state"], "paused")
+
+            m3 = dev.command("music off")
+            self.assertEqual(m3["state"], "none")
+
+            dev.command("wifi clear")
+            dev.command("spotify clear")
 
 
 if __name__ == "__main__":

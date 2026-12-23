@@ -17,12 +17,14 @@
 #include "freertos/task.h"
 #include "leds.h"
 #include "nvs.h"
+#include "spotify.h"
+#include "wifi_net.h"
 #include "world.h"
 
 static const char *TAG = "console";
 
 #define NVS_NAMESPACE     "rw_audio"
-#define CONSOLE_LINE_MAX  192
+#define CONSOLE_LINE_MAX  512
 #define STRIP_MAX_BYTES   960    // 2 rows * 240 px * 2 bytes = 960 bytes -> 1280 base64 chars
 
 static SemaphoreHandle_t s_tx_mutex;
@@ -334,6 +336,58 @@ static bool parse_hex_rgb(const char *s, uint32_t *out)
     return true;
 }
 
+static char *next_arg(char **cursor)
+{
+    if (!cursor || !*cursor) return NULL;
+    char *p = *cursor;
+    while (*p == ' ' || *p == '\t') p++;
+    if (!*p) {
+        *cursor = p;
+        return NULL;
+    }
+    if (*p == '"') {
+        p++;
+        char *start = p;
+        char *dst = p;
+        while (*p && *p != '"') {
+            if (*p == '\\' && p[1]) {
+                p++;
+            }
+            *dst++ = *p++;
+        }
+        if (*p == '"') p++;
+        *dst = '\0';
+        *cursor = p;
+        return start;
+    }
+    char *start = p;
+    while (*p && *p != ' ' && *p != '\t') p++;
+    if (*p) *p++ = '\0';
+    *cursor = p;
+    return start;
+}
+
+static void json_escape(const char *src, char *dst, size_t dst_size)
+{
+    if (!dst || dst_size == 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t pos = 0;
+    for (const unsigned char *s = (const unsigned char *)src; *s && pos + 2 < dst_size; s++) {
+        const unsigned char c = *s;
+        if (c == '"' || c == '\\') {
+            if (pos + 3 >= dst_size) break;
+            dst[pos++] = '\\';
+            dst[pos++] = (char)c;
+        } else if (c >= 0x20 && c <= 0x7E) {
+            dst[pos++] = (char)c;
+        }
+    }
+    dst[pos] = '\0';
+}
+
 static void print_help(const char *id)
 {
     printf("commands (optional @id prefix):\n"
@@ -341,6 +395,9 @@ static void print_help(const char *id)
            "  time HH:MM[:SS]\n"
            "  weather clear|rain|cold|hot|storm\n"
            "  net none|up|down\n"
+           "  wifi status | set <ssid> [password] | clear\n"
+           "  spotify status | auth <client_id> <refresh_token> | poll | clear\n"
+           "  music status | play <track|podcast> <title> <artist> [dur_s] [prog_s] [#RRGGBB] | pause | off\n"
            "  sneeze | yawn | clock | sleep | wink | scene <name>\n"
            "  face [next|prev|<name>|<index>]\n"
            "  btn click|double|hold [ms]|hold_start|hold_end|long\n"
@@ -371,14 +428,17 @@ static void cmd_status(const char *id)
     uint32_t led_rgb = 0;
     leds_get_state(&led_ov, &led_rgb);
 
+    world_music_t mus;
+    world_get_music(&mus);
+
     proto_printf("@OK %s%s{\"face\":\"%s\",\"face_index\":%d,\"mood\":\"%s\",\"act\":\"%s\","
-                 "\"time\":%s,\"weather\":\"%s\",\"net\":\"%s\","
+                 "\"time\":%s,\"weather\":\"%s\",\"net\":\"%s\",\"music\":\"%s\","
                  "\"led_override\":%s,\"led_rgb\":\"#%06lx\","
                  "\"level\":%d,\"avg\":%d,\"kind\":\"%s\",\"centroid\":%d,\"tonal\":%d,"
                  "\"pitch_hz\":%d,\"angle\":%d,\"glow\":%d,\"heap\":%lu,\"uptime_ms\":%lu}\n",
                  id ? id : "", (id && *id) ? " " : "",
                  st.face_name, st.face_index, st.mood, st.act,
-                 time_str, world_weather_name(), world_net_name(),
+                 time_str, world_weather_name(), world_net_name(), world_music_state_name(mus.state),
                  led_ov ? "true" : "false", (unsigned long)led_rgb,
                  st.level, st.avg, st.sound_kind, st.centroid, st.tonal,
                  st.pitch_hz, st.angle, st.glow,
@@ -681,6 +741,191 @@ static void cmd_screen(const char *id)
     send_ok(id, body);
 }
 
+static void cmd_wifi(const char *id, char *saveptr)
+{
+    char *sub = next_arg(&saveptr);
+    if (!sub || strcmp(sub, "status") == 0) {
+        wifi_net_status_t st;
+        wifi_net_get_status(&st);
+        char ssid_esc[96];
+        json_escape(st.ssid, ssid_esc, sizeof(ssid_esc));
+        proto_printf("@OK %s%s{\"configured\":%s,\"connected\":%s,\"ssid\":\"%s\",\"ip\":\"%s\",\"rssi\":%d}\n",
+                     id ? id : "", (id && *id) ? " " : "",
+                     st.configured ? "true" : "false",
+                     st.connected ? "true" : "false",
+                     ssid_esc, st.ip, (int)st.rssi);
+        return;
+    }
+    if (strcmp(sub, "set") == 0) {
+        char *ssid = next_arg(&saveptr);
+        char *pass = next_arg(&saveptr);
+        if (!ssid || !ssid[0]) {
+            send_err(id, "bad_arg", "usage: wifi set <ssid> [password]");
+            return;
+        }
+        const esp_err_t err = wifi_net_set_creds(ssid, pass ? pass : "");
+        if (err != ESP_OK) {
+            send_err(id, "wifi_error", "invalid credentials or NVS failure");
+            return;
+        }
+        char ssid_esc[96];
+        json_escape(ssid, ssid_esc, sizeof(ssid_esc));
+        char body[144];
+        snprintf(body, sizeof(body), "{\"configured\":true,\"ssid\":\"%s\"}", ssid_esc);
+        send_ok(id, body);
+        return;
+    }
+    if (strcmp(sub, "clear") == 0) {
+        wifi_net_clear_creds();
+        send_ok(id, "{\"configured\":false}");
+        return;
+    }
+    send_err(id, "bad_arg", "usage: wifi status|set <ssid> [password]|clear");
+}
+
+static void cmd_spotify(const char *id, char *saveptr)
+{
+    char *sub = next_arg(&saveptr);
+    if (!sub || strcmp(sub, "status") == 0) {
+        spotify_status_t st;
+        spotify_get_status(&st);
+        char cid_esc[96], err_esc[96];
+        json_escape(st.client_id, cid_esc, sizeof(cid_esc));
+        json_escape(st.last_error, err_esc, sizeof(err_esc));
+        proto_printf("@OK %s%s{\"configured\":%s,\"has_token\":%s,\"client_id\":\"%s\","
+                     "\"last_http_status\":%d,\"polls_ok\":%lu,\"last_error\":\"%s\"}\n",
+                     id ? id : "", (id && *id) ? " " : "",
+                     st.configured ? "true" : "false",
+                     st.has_token ? "true" : "false",
+                     cid_esc, st.last_http_status, (unsigned long)st.polls_ok, err_esc);
+        return;
+    }
+    if (strcmp(sub, "auth") == 0) {
+        char *cid = next_arg(&saveptr);
+        char *rtok = next_arg(&saveptr);
+        if (!cid || !cid[0] || !rtok || !rtok[0]) {
+            send_err(id, "bad_arg", "usage: spotify auth <client_id> <refresh_token>");
+            return;
+        }
+        if (spotify_set_auth(cid, rtok) != ESP_OK) {
+            send_err(id, "spotify_error", "invalid auth or NVS failure");
+            return;
+        }
+        char cid_esc[96];
+        json_escape(cid, cid_esc, sizeof(cid_esc));
+        char body[144];
+        snprintf(body, sizeof(body), "{\"configured\":true,\"client_id\":\"%s\"}", cid_esc);
+        send_ok(id, body);
+        return;
+    }
+    if (strcmp(sub, "poll") == 0) {
+        spotify_trigger_poll();
+        send_ok(id, "{\"polling\":true}");
+        return;
+    }
+    if (strcmp(sub, "clear") == 0) {
+        spotify_clear_auth();
+        send_ok(id, "{\"configured\":false}");
+        return;
+    }
+    send_err(id, "bad_arg", "usage: spotify status|auth <client_id> <refresh_token>|poll|clear");
+}
+
+static void cmd_music(const char *id, char *saveptr)
+{
+    char *sub = next_arg(&saveptr);
+    if (!sub || strcmp(sub, "status") == 0) {
+        world_music_t m;
+        world_get_music(&m);
+        char title_esc[140], artist_esc[140];
+        json_escape(m.title, title_esc, sizeof(title_esc));
+        json_escape(m.artist, artist_esc, sizeof(artist_esc));
+        proto_printf("@OK %s%s{\"state\":\"%s\",\"seq\":%lu,\"color\":\"#%06lx\","
+                     "\"title\":\"%s\",\"artist\":\"%s\","
+                     "\"duration_ms\":%lu,\"progress_ms\":%lu,\"manual\":%s}\n",
+                     id ? id : "", (id && *id) ? " " : "",
+                     world_music_state_name(m.state), (unsigned long)m.seq, (unsigned long)m.color,
+                     title_esc, artist_esc,
+                     (unsigned long)m.duration_ms, (unsigned long)m.progress_ms,
+                     world_music_is_manual() ? "true" : "false");
+        return;
+    }
+    if (strcmp(sub, "play") == 0) {
+        char *kind = next_arg(&saveptr);
+        char *title = next_arg(&saveptr);
+        char *artist = next_arg(&saveptr);
+        if (!kind || !title || !artist) {
+            send_err(id, "bad_arg", "usage: music play <track|podcast> <title> <artist> [dur_s] [prog_s] [#RRGGBB]");
+            return;
+        }
+        pet_music_state_t st;
+        if (strcmp(kind, "track") == 0) st = MUSIC_TRACK;
+        else if (strcmp(kind, "podcast") == 0) st = MUSIC_PODCAST;
+        else {
+            send_err(id, "bad_arg", "kind must be track or podcast");
+            return;
+        }
+        int dur_s = 180;
+        int prog_s = 0;
+        uint32_t color = 0;
+        char *a4 = next_arg(&saveptr);
+        char *a5 = next_arg(&saveptr);
+        char *a6 = next_arg(&saveptr);
+        if (a4) {
+            if (a4[0] == '#') {
+                if (!parse_hex_rgb(a4, &color)) {
+                    send_err(id, "bad_arg", "invalid #RRGGBB color");
+                    return;
+                }
+            } else if (!parse_int(a4, 0, 86400, &dur_s)) {
+                send_err(id, "bad_arg", "invalid duration_s");
+                return;
+            }
+        }
+        if (a5) {
+            if (a5[0] == '#') {
+                if (!parse_hex_rgb(a5, &color)) {
+                    send_err(id, "bad_arg", "invalid #RRGGBB color");
+                    return;
+                }
+            } else if (!parse_int(a5, 0, 86400, &prog_s)) {
+                send_err(id, "bad_arg", "invalid progress_s");
+                return;
+            }
+        }
+        if (a6 && !parse_hex_rgb(a6, &color)) {
+            send_err(id, "bad_arg", "invalid #RRGGBB color");
+            return;
+        }
+        world_set_music(st, "", title, artist, (uint32_t)dur_s * 1000u, (uint32_t)prog_s * 1000u, color, true);
+        world_music_t m;
+        world_get_music(&m);
+        char title_esc[140], artist_esc[140];
+        json_escape(m.title, title_esc, sizeof(title_esc));
+        json_escape(m.artist, artist_esc, sizeof(artist_esc));
+        proto_printf("@OK %s%s{\"state\":\"%s\",\"title\":\"%s\",\"artist\":\"%s\",\"color\":\"#%06lx\"}\n",
+                     id ? id : "", (id && *id) ? " " : "",
+                     world_music_state_name(m.state), title_esc, artist_esc, (unsigned long)m.color);
+        return;
+    }
+    if (strcmp(sub, "pause") == 0) {
+        world_music_t m;
+        world_get_music(&m);
+        const char *title = m.title[0] ? m.title : "Paused";
+        const char *artist = m.artist[0] ? m.artist : "Spotify";
+        world_set_music(MUSIC_PAUSED, "", title, artist, m.duration_ms, m.progress_ms, m.color, true);
+        send_ok(id, "{\"state\":\"paused\"}");
+        return;
+    }
+    if (strcmp(sub, "off") == 0) {
+        world_clear_music(true);
+        spotify_trigger_poll();
+        send_ok(id, "{\"state\":\"none\"}");
+        return;
+    }
+    send_err(id, "bad_arg", "usage: music status|play|pause|off");
+}
+
 static void run_line(char *line)
 {
     while (*line == ' ' || *line == '\t') line++;
@@ -839,6 +1084,12 @@ static void run_line(char *line)
         char body[40];
         snprintf(body, sizeof(body), "{\"btn\":\"%s\"}", arg);
         send_ok(id, body);
+    } else if (strcmp(cmd, "wifi") == 0) {
+        cmd_wifi(id, saveptr);
+    } else if (strcmp(cmd, "spotify") == 0) {
+        cmd_spotify(id, saveptr);
+    } else if (strcmp(cmd, "music") == 0) {
+        cmd_music(id, saveptr);
     } else if (strcmp(cmd, "audio") == 0) {
         cmd_audio(id, saveptr);
     } else if (strcmp(cmd, "led") == 0) {
@@ -885,7 +1136,7 @@ void console_init(void)
     s_tx_mutex = xSemaphoreCreateMutex();
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     cfg.tx_buffer_size = 2048;
-    cfg.rx_buffer_size = 512;
+    cfg.rx_buffer_size = 1024;
     if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) {
         ESP_LOGE(TAG, "console unavailable");
         return;

@@ -322,7 +322,7 @@ const pet_pose_t *pet_brain_pose(const pet_brain_t *b)
 
 // ---------- hearing: moods ----------
 
-static void react_to_sound(pet_brain_t *b, const hearing_t *h)
+static void react_to_sound(pet_brain_t *b, const hearing_t *h, const pet_world_t *w)
 {
     const uint32_t now = b->now;
     const int level = h->level;
@@ -346,7 +346,7 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
             b->dance_side = (int8_t)-b->dance_side;   // sway to the other side
             b->squash_at = now;
         }
-        if (now - h->last_onset > DANCE_STOP) set_mood(b, PET_IDLE, 0);
+        if (now - h->last_onset > DANCE_STOP && w->music != MUSIC_TRACK) set_mood(b, PET_IDLE, 0);
         break;
 
     default: {
@@ -463,6 +463,70 @@ static void react_to_sound(pet_brain_t *b, const hearing_t *h)
     }
 }
 
+// ---------- music (Spotify / playback state) ----------
+
+static void react_to_music(pet_brain_t *b, const hearing_t *h, const pet_world_t *w)
+{
+    const uint32_t now = b->now;
+    const bool active = (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST);
+    const bool started = active && b->last_music != w->music;
+    const bool changed = (w->music_seq != 0 && w->music_seq != b->last_music_seq);
+    const bool mic_beats = (h->last_onset != 0 && now - h->last_onset <= DANCE_STOP);
+
+    if (b->music_beat_ms == 0) b->music_beat_ms = 520;
+
+    if (started || changed) {
+        if (b->mood == PET_SLEEP || b->mood == PET_DROWSY) {
+            set_mood(b, PET_WAKING, WAKING_TIME);
+            b->quiet_ms = 0;
+            b->bounce_v = -5 * 16;
+        } else if (changed && !b->purring) {
+            b->bounce_v = -6 * 16;
+            b->led_flash_until = now + 90;
+        }
+        b->music_beat_ms = (uint16_t)(480u + (w->music_seq * 37u) % 120u);
+        b->next_music_beat = now + b->music_beat_ms;
+    }
+
+    if (w->music == MUSIC_TRACK) {
+        if (!mic_beats && !asleep(b) && !b->purring &&
+            b->mood != PET_SURPRISED && b->mood != PET_GRUMPY &&
+            b->mood != PET_EXCITED && b->mood != PET_HAPPY && b->mood != PET_WAKING) {
+            if (b->mood != PET_DANCE) {
+                set_mood(b, PET_DANCE, 0);
+                b->next_music_beat = now + b->music_beat_ms;
+            }
+            if (!before(now, b->next_music_beat)) {
+                b->bounce_v = -5 * 16;
+                b->dance_side = (int8_t)-b->dance_side;
+                b->squash_at = now;
+                b->next_music_beat = now + b->music_beat_ms;
+            }
+        }
+    } else if (w->music == MUSIC_PODCAST) {
+        if (b->mood == PET_DANCE && !mic_beats) {
+            set_mood(b, PET_LISTEN, 0);
+        } else if (b->mood == PET_IDLE) {
+            set_mood(b, PET_LISTEN, 0);
+        }
+        if (b->mood == PET_LISTEN && !b->purring) {
+            if (b->next_podcast_nod == 0) {
+                b->next_podcast_nod = now + (uint32_t)rnd_range(b, 2000, 4000);
+            } else if (!before(now, b->next_podcast_nod)) {
+                b->bounce_v = -32;
+                b->next_podcast_nod = now + (uint32_t)rnd_range(b, 3500, 5500);
+            }
+        }
+    } else {
+        if (b->last_music == MUSIC_PODCAST && b->mood == PET_LISTEN && h->level < LISTEN_LEVEL) {
+            set_mood(b, PET_IDLE, 0);
+        }
+    }
+
+    b->last_music = w->music;
+    b->last_music_seq = w->music_seq;
+}
+
 // ---------- the world: time and weather ----------
 
 static void live_in_the_world(pet_brain_t *b, const pet_world_t *w)
@@ -498,11 +562,14 @@ static void live_in_the_world(pet_brain_t *b, const pet_world_t *w)
         pet_brain_yawn(b);
     }
 
-    // Now and then, a sneeze.
+    // Now and then, a sneeze (suppressed while music/podcast is playing).
     if (b->next_sneeze == 0) b->next_sneeze = now + (uint32_t)rnd_range(b, SNEEZE_MIN_GAP, SNEEZE_MAX_GAP);
     if (!before(now, b->next_sneeze)) {
         b->next_sneeze = now + (uint32_t)rnd_range(b, SNEEZE_MIN_GAP, SNEEZE_MAX_GAP);
-        if (b->mood == PET_IDLE && b->act == PET_ACT_NONE) pet_brain_sneeze(b);
+        if (b->mood == PET_IDLE && b->act == PET_ACT_NONE &&
+            w->music != MUSIC_TRACK && w->music != MUSIC_PODCAST) {
+            pet_brain_sneeze(b);
+        }
     }
 }
 
@@ -769,6 +836,23 @@ static void layer_pose(pet_brain_t *b, pet_pose_t *p, bool glances, const hearin
     p->halo_glow = (uint16_t)(asleep(b) || b->purring ? 0 : h->glow);
     if (h->kind != HEAR_SILENCE) b->pose.halo_color = hear_kind_color(h->kind);
     p->halo_color = b->pose.halo_color ? b->pose.halo_color : COLOR_NORMAL;
+    if ((w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST) && !asleep(b) && !b->purring) {
+        const uint32_t mc = w->music_color ? w->music_color : 0x1db954;
+        if (h->glow < 220) {
+            if (w->music == MUSIC_TRACK) {
+                const uint32_t sd = now - b->squash_at;
+                const int beat_boost = sd < 260 ? (int)((260 - sd) * 260 / 260) : 0;
+                p->halo_angle = (uint16_t)((now / 14) % 360);
+                p->halo_glow = (uint16_t)clampi(320 + tri(now, 2400, 60) + beat_boost, 260, 680);
+            } else {
+                p->halo_angle = (uint16_t)((180 + tri(now, 6000, 45) + 360) % 360);
+                p->halo_glow = (uint16_t)clampi(260 + tri(now, 3200, 90), 140, 380);
+            }
+            p->halo_color = mc;
+        } else if (h->kind == HEAR_MUSIC) {
+            p->halo_color = mc;
+        }
+    }
     p->led_flash = before(now, b->led_flash_until);
 }
 
@@ -777,9 +861,11 @@ void pet_brain_step(pet_brain_t *b, uint32_t now, const hearing_t *h, const pet_
     uint32_t dt = b->now ? now - b->now : 0;
     if (dt > 200) dt = 200;
     b->now = now;
-    b->quiet_ms = (h->level < QUIET_LEVEL && !b->whistling) ? b->quiet_ms + dt : 0;
+    const bool music_active = (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST);
+    b->quiet_ms = (h->level < QUIET_LEVEL && !b->whistling && !music_active) ? b->quiet_ms + dt : 0;
 
-    react_to_sound(b, h);
+    react_to_sound(b, h, w);
+    react_to_music(b, h, w);
     live_in_the_world(b, w);
 
     // ----- idle life: glances and blinks -----

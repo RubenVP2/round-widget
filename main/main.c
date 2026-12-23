@@ -5,7 +5,9 @@
 #include "esp_log.h"
 #include "leds.h"
 #include "nvs_flash.h"
+#include "spotify.h"
 #include "ui.h"
+#include "wifi_net.h"
 #include "world.h"
 
 static const char *TAG = "main";
@@ -34,6 +36,9 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(nvs_err);
 
+    // Initialize Wi-Fi early so it gets clean contiguous SRAM before LVGL/glow buffers.
+    if (wifi_net_init() != ESP_OK) ESP_LOGE(TAG, "wifi init failed");
+
     // First thing: switch the RGB LEDs off (their data line floats until then).
     if (leds_init() != ESP_OK) ESP_LOGE(TAG, "RGB LEDs unavailable");
 
@@ -57,5 +62,6 @@ void app_main(void)
 
     ESP_ERROR_CHECK(button_init(on_button));
     console_init();
+    if (spotify_init() != ESP_OK) ESP_LOGE(TAG, "spotify task unavailable");
     ESP_LOGI(TAG, "ready: click = pet, double click = next face, hold = purr, hold 2 s = sleep/wake");
 }

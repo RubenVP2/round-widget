@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "console.h"
+#include "face_music.h"
 #include "faces.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -33,7 +34,7 @@
 #define UI_STATS 0   // 1 = log frame rate and sound levels every 5 s
 #endif
 
-#define FACE_COUNT       7
+#define FACE_COUNT       8
 #define FRAME_MS         40      // 25 fps
 #define HOME_AFTER_MS    30000   // other faces go back to the companion after this
 #define CENTER           120
@@ -44,7 +45,7 @@ typedef struct {
 } face_t;
 
 static const char *const k_face_names[FACE_COUNT] = {
-    "companion", "halo", "eye", "clock", "spectrum", "orbits", "orb",
+    "companion", "halo", "eye", "clock", "spectrum", "orbits", "orb", "music",
 };
 
 static face_t s_faces[FACE_COUNT];
@@ -316,6 +317,7 @@ static void companion_update(void)
 static void halo_update(void) { face_halo_update(&s_hearing, s_frame.bands, now_ms()); }
 static void eye_update(void) { face_eye_update(&s_hearing, s_frame.bands, now_ms()); }
 static void clock_update(void) { face_clock_update(&s_hearing, now_ms()); }
+static void music_update(void) { face_music_update(&s_hearing, s_frame.bands, now_ms()); }
 
 // ---------- LEDs ----------
 
@@ -327,7 +329,7 @@ static void update_leds(void)
     static int r_x16, g_x16, b_x16, a_x100;
     const uint32_t now = now_ms();
     const pet_pose_t *pose = pet_brain_pose(&s_pet);
-    const int glow = s_hearing.glow;   // 0..1000
+    const int glow = (s_current == 0) ? pose->halo_glow : s_hearing.glow;   // 0..1000
     uint32_t color;
     int alpha;   // 0..100
 
@@ -337,6 +339,10 @@ static void update_leds(void)
     } else if (s_current == 0) {
         color = glow > 150 ? pose->halo_color : pose->color;
         alpha = 14 + 55 * glow / 1000;
+    } else if (s_current == 7 && (s_world.music == MUSIC_TRACK || s_world.music == MUSIC_PODCAST)) {
+        color = s_world.music_color ? s_world.music_color : 0x1db954;
+        const int pulse = 18 + (lv_trigo_sin((int16_t)((now * 360 / 2400) % 360)) * 14 >> LV_TRIGO_SHIFT);
+        alpha = 20 + pulse + 30 * s_hearing.level / 1000;
     } else {
         color = s_current == 3 ? 0xffd23f : hear_kind_color(s_hearing.kind);
         alpha = 12 + 60 * s_hearing.level / 1000;
@@ -382,7 +388,10 @@ static void frame_timer_cb(lv_timer_t *t)
     update_leds();
     console_on_audio_frame(now_ms(), &s_hearing, &s_frame);
 
-    if (s_current != 0 && esp_timer_get_time() - s_last_input_us > HOME_AFTER_MS * 1000LL) {
+    const bool stay_on_music = (s_current == 7) &&
+                               (s_world.music == MUSIC_TRACK || s_world.music == MUSIC_PODCAST);
+    if (s_current != 0 && !stay_on_music &&
+        esp_timer_get_time() - s_last_input_us > HOME_AFTER_MS * 1000LL) {
         show_face(0);
     }
 
@@ -617,6 +626,7 @@ void ui_init(void)
     s_faces[4] = (face_t){face_spectrum(), spectrum_update};
     s_faces[5] = (face_t){face_orbits(), orbits_update};
     s_faces[6] = (face_t){face_orb(), orb_update};
+    s_faces[7] = (face_t){face_music_create(), music_update};
 
     s_cap_req_mutex = xSemaphoreCreateMutex();
     s_cap_mutex = xSemaphoreCreateMutex();

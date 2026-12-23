@@ -17,6 +17,7 @@
 #include <stdlib.h>
 
 #include "glow.h"
+#include "world.h"
 
 #define CX        120
 #define CY        112
@@ -54,6 +55,9 @@ typedef struct {
 static eye_t s_eyes[2];
 static lv_obj_t *s_zzz[ZZZ_COUNT];
 static lv_obj_t *s_horizon, *s_fx, *s_charge, *s_flash;
+static lv_obj_t *s_toast, *s_toast_title, *s_toast_artist;
+static uint32_t s_toast_seq, s_toast_start;
+static int s_toast_opa = -1;
 static edge_glow_t s_edge;
 static pet_pose_t s_cur;
 static lv_color_t s_color, s_halo_color;
@@ -390,6 +394,38 @@ lv_obj_t *pet_face_create(void)
     edge_glow_init(&s_edge, edge_disc_parent, s_fx);
     lv_obj_move_to_index(s_edge.disc, 1);   // just above the horizon, below the eyes
 
+    s_toast = lv_obj_create(scr);
+    lv_obj_remove_style_all(s_toast);
+    lv_obj_set_size(s_toast, 152, 36);
+    lv_obj_set_pos(s_toast, (240 - 152) / 2, 174);
+    lv_obj_set_style_radius(s_toast, 14, 0);
+    lv_obj_set_style_bg_color(s_toast, lv_color_hex(0x0c1018), 0);
+    lv_obj_set_style_bg_opa(s_toast, LV_OPA_80, 0);
+    lv_obj_set_style_border_width(s_toast, 1, 0);
+    lv_obj_set_style_border_color(s_toast, lv_color_hex(0x1db954), 0);
+    lv_obj_set_style_border_opa(s_toast, LV_OPA_80, 0);
+    lv_obj_set_scrollable(s_toast, false);
+    lv_obj_set_clickable(s_toast, false);
+    lv_obj_set_hidden(s_toast, true);
+
+    s_toast_title = lv_label_create(s_toast);
+    lv_obj_set_width(s_toast_title, 138);
+    lv_label_set_long_mode(s_toast_title, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_text_font(s_toast_title, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_toast_title, lv_color_white(), 0);
+    lv_obj_set_style_text_align(s_toast_title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_toast_title, LV_ALIGN_TOP_MID, 0, 3);
+    lv_label_set_text(s_toast_title, "");
+
+    s_toast_artist = lv_label_create(s_toast);
+    lv_obj_set_width(s_toast_artist, 138);
+    lv_label_set_long_mode(s_toast_artist, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_text_font(s_toast_artist, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_toast_artist, lv_color_hex(0x8be9fd), 0);
+    lv_obj_set_style_text_align(s_toast_artist, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_toast_artist, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_label_set_text(s_toast_artist, "");
+
     s_charge = edge_arc(scr, lv_color_hex(0xbff6ff), 4);
     lv_arc_set_rotation(s_charge, 270);
 
@@ -554,6 +590,43 @@ static void render_fx(const pet_pose_t *t, const pet_world_t *w, uint32_t now, u
             s_eyes[i].r_eye = s_eyes[i].r_glow = s_eyes[i].r_cheek = (rect_t){0};
         }
         s_eyes_hidden = hide;
+    }
+
+    // Track-change toast at the bottom of the companion face.
+    if (w->music_seq != 0 && w->music_seq != s_toast_seq &&
+        (w->music == MUSIC_TRACK || w->music == MUSIC_PODCAST) && !t->zzz) {
+        s_toast_seq = w->music_seq;
+        world_music_t m;
+        world_get_music(&m);
+        if (m.title[0]) {
+            const uint32_t col = m.color ? m.color : 0x1db954;
+            lv_label_set_text(s_toast_title, m.title);
+            lv_label_set_text(s_toast_artist, m.artist[0] ? m.artist : "Spotify");
+            lv_obj_set_style_border_color(s_toast, lv_color_hex(col), 0);
+            lv_obj_set_style_text_color(s_toast_artist,
+                                        lv_color_mix(lv_color_hex(col), lv_color_white(), 160), 0);
+            s_toast_start = now ? now : 1;
+        }
+    }
+    int toast_opa = 0;
+    if (s_toast_start != 0 && !t->zzz && t->digits == 0 && t->charge == 0) {
+        const uint32_t elapsed = now - s_toast_start;
+        if (elapsed < 250) toast_opa = (int)(elapsed * 255 / 250);
+        else if (elapsed < 4150) toast_opa = 255;
+        else if (elapsed < 4500) toast_opa = (int)((4500 - elapsed) * 255 / 350);
+        else s_toast_start = 0;
+    } else if (t->zzz || t->digits > 0 || t->charge > 0) {
+        s_toast_start = 0;
+    }
+    if (toast_opa != s_toast_opa) {
+        s_toast_opa = toast_opa;
+        set_hidden(s_toast, toast_opa <= 0);
+        if (toast_opa > 0) {
+            lv_obj_set_style_bg_opa(s_toast, (lv_opa_t)(toast_opa * 220 / 255), 0);
+            lv_obj_set_style_border_opa(s_toast, (lv_opa_t)(toast_opa * 200 / 255), 0);
+            lv_obj_set_style_text_opa(s_toast_title, (lv_opa_t)toast_opa, 0);
+            lv_obj_set_style_text_opa(s_toast_artist, (lv_opa_t)toast_opa, 0);
+        }
     }
 
     // Hold gauge.

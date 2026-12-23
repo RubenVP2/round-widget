@@ -4,8 +4,9 @@ Homemade firmware for the cheap **ESP32-C3 1.28" round-screen "AI toy" boards** 
 (GC9A01 240×240 display + ES8311 audio codec). It replaces the vendor's cloud voice-assistant firmware with a
 fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. No account, no vendor cloud.
 
-> Status: early. Companion face, sound-reactive faces and sounds work. Wi-Fi setup hotspot, clock and weather
-> are next: until then, the time, weather and network state can be set from the USB serial console.
+> Status: early. Companion face, sound-reactive faces, sounds, Wi-Fi STA, and standalone Spotify Now Playing
+> work. Wi-Fi setup hotspot, NTP clock, and weather are next: until then, time, weather and network state can
+> also be set from the USB serial console.
 
 ## Features
 
@@ -30,6 +31,7 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   - chirps instead of beeps; the microphone ignores its own sounds
   - the mood logic (`pet_brain.c`) and the sound analysis (`hearing.c`) are plain C with no LVGL / ESP-IDF
     dependency
+- [x] **Spotify Now Playing** (direct Wi-Fi + OAuth2 PKCE): polls Spotify from any device, wakes & dances to tracks (or listens to podcasts) even with headphones on, shows a track-change toast on the companion, and adds a dedicated **Music** face (`title`, `artist`, progress arc, equalizer)
 - [x] Sound-reactive faces
   - **Halo**: a ring of 48 segments lit by the spectrum, and the listening glow
   - **Giant eye**: the pupil widens with the volume, the iris lights up by band, it looks toward new sounds
@@ -37,6 +39,7 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   - **Spectrum**: 48 radial bars with peak caps, lows at the bottom, highs at the top
   - **Orbits**: three rings that spin faster and thicken with the volume
   - **Orb**: a bubble that swells and shifts colour with the volume
+  - **Music**: Spotify Now Playing (circular progress arc, equalizer bars, scrolling title & artist)
 - [x] Microphone analysis: loudness + 24-band spectrum from a homemade fixed-point FFT
   (the ESP32-C3 has no FPU), with per-band adaptive noise floor; beats, knocks, pitch and the kind of sound
 - [x] Chirps, a boot chime, a sneeze, a yawn and a purr through the speaker (amplifier powered only while playing)
@@ -51,8 +54,8 @@ fully local, sound-reactive desk widget: animated faces, clock, weather, beeps. 
   | hold         | the companion purrs; a gauge fills on the edge                |
   | hold 2 s     | gauge full: companion goes to sleep / wakes up                |
 - [x] USB serial console (`idf.py monitor`, then type `help`): `time 21:30`, `weather rain|cold|hot|storm|clear`,
-  `net up|down|none`, `sneeze`, `yawn`, `clock`, `sleep`, `wink`, `face`, `btn`, `audio`, `led`, `sfx`, `screen`.
-  See [docs/protocol.md](docs/protocol.md).
+  `net up|down|none`, `wifi`, `spotify`, `music`, `sneeze`, `yawn`, `clock`, `sleep`, `wink`, `face`, `btn`,
+  `audio`, `led`, `sfx`, `screen`. See [docs/protocol.md](docs/protocol.md).
 - [x] Local host tool ([tools/rw.py](tools/rw.py)): CLI (`--json` for automation/agents) + localhost web dashboard (`rw.py ui`)
   with auto port detection, `build`/`flash`/`monitor`, live 24-band audio & NVS threshold tuning, strip-based screen capture to PNG,
   LED/SFX testing, and declarative scripted demos (`tools/demos/`).
@@ -96,10 +99,21 @@ python tools/rw.py demo run tools/demos/showcase.demo --out run.jsonl
 python -m esptool --port COMx read-flash 0 ALL factory-backup.bin
 ```
 
+## Spotify setup (standalone Wi-Fi)
+
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), create an app, enable **Web API**, and add **`http://127.0.0.1:8888/callback`** as a Redirect URI (Spotify forbids `localhost`).
+2. Connect the board via USB and run from an activated ESP-IDF shell (or with ESP-IDF's Python, which includes `pyserial`) to provision Wi-Fi (**2.4 GHz only** — ESP32-C3 does not support 5 GHz) and Spotify once (stored in NVS):
+
+```sh
+python tools/rw.py wifi set "YOUR_24GHZ_SSID"
+python tools/rw.py spotify login --client-id YOUR_SPOTIFY_CLIENT_ID
+```
+
+After that, the board runs standalone on Wi-Fi and reacts to playback from any Spotify device. Double-click the button to cycle to the **Music** face (`python tools/rw.py face music`) to keep Now Playing on screen.
+
 ## Privacy
 
-Nothing is sent anywhere except NTP time requests and, once added, the weather request for the coordinates you
-configure. Wi-Fi credentials and location are stored in the device's NVS, never in the source code.
+Nothing is sent anywhere except Spotify Web API polling (`accounts.spotify.com` / `api.spotify.com`) once you link an account, plus NTP time requests and weather once added. Wi-Fi and Spotify credentials are stored in the device's NVS, never in the source code.
 
 ## License
 
